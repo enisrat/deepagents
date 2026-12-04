@@ -124,6 +124,7 @@ from deepagents_code.goal_state_limits import (
 )
 from deepagents_code.goal_state_notice import (
     GOAL_CONTROL_MESSAGE_SOURCE,
+    anchor_summarization_event as _anchor_summarization_event,
     build_goal_continuation,
     build_goal_state_notice,
     goal_notice_size_error,
@@ -342,7 +343,12 @@ _MESSAGE_BOTTOM_SPACER_ID = "message-bottom-spacer"
 """DOM id for the spacer representing source messages below the mounted window."""
 
 _TIMESTAMP_FOOTER_EXCLUDED_TYPES: frozenset[MessageType] = frozenset(
-    {MessageType.APP, MessageType.SUMMARIZATION, MessageType.REASONING}
+    {
+        MessageType.APP,
+        MessageType.SUMMARIZATION,
+        MessageType.REASONING,
+        MessageType.TOOL_GROUP,
+    }
 )
 """Message types that never receive a timestamp footer.
 
@@ -351,7 +357,9 @@ feedback) are not conversation turns, so they do not get timestamp footers.
 `SUMMARIZATION` is an `APP`-style system notice and is excluded for the same
 reason. `REASONING` is part of the assistant turn that follows it rather than a
 turn of its own, so the answer's footer times the whole turn and a second footer
-above it would only add noise.
+above it would only add noise. `TOOL_GROUP` rows keep the footers on their
+detail rows instead: a live `ToolGroupSummary` has no footer, so a footer on the
+lazy row that replaces it at the end of a turn would add a row to the transcript.
 """
 
 _STREAMED_TEXT_WIDGETS = (AssistantMessage, ReasoningMessage)
@@ -363,7 +371,13 @@ builds a fresh `types.UnionType` on every iteration.
 """
 
 _SERVER_OUTPUT_MESSAGE_TYPES: frozenset[MessageType] = frozenset(
-    {MessageType.ASSISTANT, MessageType.REASONING, MessageType.TOOL, MessageType.SKILL}
+    {
+        MessageType.ASSISTANT,
+        MessageType.REASONING,
+        MessageType.TOOL,
+        MessageType.TOOL_GROUP,
+        MessageType.SKILL,
+    }
 )
 """Message types marking a thread the user did conversational work in.
 
@@ -388,6 +402,8 @@ intentionally treated as "nothing happened here" — `/rubric set` with no
 conversation is a config tweak, not work left behind.
 
 `REASONING` covers turns cut off before assistant text or a tool call arrives.
+`TOOL_GROUP` holds finished `TOOL` rows folded into one row, so it counts as
+the tool rows it replaced.
 `SKILL` is the loosest member: `SkillMessage` mounts just *before*
 `_send_to_agent`, which can bail out without reaching the server, so a
 `SKILL` row means a turn was attempted rather than completed. That
@@ -399,6 +415,54 @@ direction is safe — it only over-offers a hint that
 def _message_timestamp_footer_id(message_id: str) -> str:
     """Return the DOM id for a message timestamp footer."""
     return f"{message_id}-timestamp-footer"
+
+
+def _displayed_row_slots(children: Sequence[Widget]) -> dict[Widget, int]:
+    """Map each displayed child to the rows it takes in the vertical layout.
+
+    A slot runs from a child's top edge to the next displayed child's top edge.
+    It therefore includes the margin that Textual collapses between the two
+    neighbors, which `region` and `outer_size` both leave out. The last child,
+    or one whose neighbor is not laid out yet, adds its own bottom margin.
+
+    Returns:
+        Slot height in rows for every displayed child.
+    """
+    shown = [child for child in children if child.display]
+    if not shown:
+        return {}
+    slots: dict[Widget, int] = {}
+    for child, below in zip(shown, [*shown[1:], None], strict=True):
+        own = child.outer_size.height + child.styles.margin.bottom
+        if below is None:
+            slots[child] = own
+            continue
+        gap = below.virtual_region.y - child.virtual_region.y
+        slots[child] = gap if gap >= 0 else own
+    return slots
+
+
+def _orphaned_tool_group_summaries(
+    messages_container: Container, doomed: list[Widget]
+) -> list[Widget]:
+    """Return tool-group summaries left with no members after a prune.
+
+    Only direct children are scanned: summaries mount into the messages
+    container, and a full-DOM query costs tens of milliseconds at the
+    window cap.
+
+    Returns:
+        Summaries whose collapsed members are all detached or being removed.
+    """
+    gone = set(doomed)
+    return [
+        summary
+        for summary in messages_container.query_children(ToolGroupSummary)
+        if summary not in gone
+        and not any(
+            member.is_attached and member not in gone for member in summary._collapsible
+        )
+    ]
 
 
 def _read_text_file_expanding_user(path_arg: str) -> tuple[Path, str]:
@@ -697,6 +761,7 @@ def _effective_conversation(messages: list[Any], event: Any) -> list[Any]:  # no
     if not isinstance(event, dict):
         _log_malformed_summarization_event(event, len(messages))
         return list(messages)
+    event = _anchor_summarization_event(event, messages)
     summary = event.get("summary_message")
     cutoff = _validated_summarization_cutoff(
         event,
@@ -869,8 +934,9 @@ def _format_mcp_server_changes(
 ) -> str:
     """Format MCP server changes for the `/reload` report.
 
-    Every server in `current` lands in exactly one bucket — loaded, failed,
-    unavailable, recovered, status-changed, reconfigured, or still-broken — so a
+    Every server in `current` lands in exactly one bucket — loaded, needs
+    approval, failed, unavailable, recovered, status-changed, reconfigured, or
+    still-broken — so a
     status the app grows later cannot silently fall through into "no changes".
     Config files whose parse status changed are flagged separately, since they
     arrive as synthetic entries rather than as servers.
@@ -941,10 +1007,21 @@ def _format_mcp_server_changes(
         # self-comparison that would report it as unchanged.
         and (name not in before or before[name].status != "error")
     )
+    # Approval happens only in the startup prompt, so a project server added or
+    # edited mid-session lands here. Named on its own line with the way out,
+    # since a generic "unavailable" gives no hint that a restart is the fix.
+    needs_approval = sorted(
+        name
+        for name, server in servers.items()
+        if server.status == "untrusted"
+        and (name not in before or before[name].status != "untrusted")
+    )
     unavailable = sorted(
         name
         for name, server in servers.items()
-        if name not in before and server.status not in {"ok", "error"}
+        if name not in before
+        and server.status not in {"ok", "error"}
+        and name not in needs_approval
     )
     recovered = sorted(
         name
@@ -959,6 +1036,7 @@ def _format_mcp_server_changes(
             and before[name].status != server.status
             and name not in failing
             and name not in recovered
+            and name not in needs_approval
         )
     )
     # A same-name server whose status held steady can still have been edited
@@ -986,6 +1064,7 @@ def _format_mcp_server_changes(
     # so name it in both branches below rather than only when nothing changed.
     reported = (
         set(loaded)
+        | set(needs_approval)
         | set(failing)
         | set(unavailable)
         | set(recovered)
@@ -997,7 +1076,7 @@ def _format_mcp_server_changes(
             name
             for name, server in servers.items()
             if name not in reported
-            and (server.status == "error" or server.needs_attention())
+            and (server.status in {"error", "untrusted"} or server.needs_attention())
         ]
         # Unrepaired config errors are excluded from `servers` entirely, and are
         # the one thing `/reload` most exists to surface.
@@ -1007,6 +1086,7 @@ def _format_mcp_server_changes(
     if not (
         loaded
         or removed
+        or needs_approval
         or failing
         or unavailable
         or recovered
@@ -1017,16 +1097,21 @@ def _format_mcp_server_changes(
     ):
         if stuck:
             return (
-                "MCP server changes: no changes detected "
+                "MCP server changes: no metadata changes detected "
                 f"(still needs attention: {', '.join(stuck)}; use /mcp)."
             )
-        return "MCP server changes: no changes detected."
+        return "MCP server changes: no metadata changes detected."
 
     lines = ["MCP server changes:"]
     if loaded:
         lines.append(f"  - Loaded: {', '.join(loaded)}")
     if removed:
         lines.append(f"  - Removed: {', '.join(removed)}")
+    if needs_approval:
+        lines.append(
+            f"  - Needs approval: {', '.join(needs_approval)} (restart to review "
+            "project MCP servers, or launch with --trust-project-mcp)"
+        )
     if failing:
         lines.append(f"  - Failed to load: {', '.join(failing)} (use /mcp for details)")
     if unavailable:
@@ -1091,6 +1176,7 @@ if TYPE_CHECKING:
     from deepagents_code._terminal_stderr import TerminalStderrGuard
     from deepagents_code.approval_mode import ApprovalMode
     from deepagents_code.client.launch.server import ServerProcess
+    from deepagents_code.client.launch.server_manager import PrespawnedServer
     from deepagents_code.client.remote_client import RemoteAgent
     from deepagents_code.client.session_cost import SessionCost
     from deepagents_code.cold_cache import (
@@ -1111,11 +1197,13 @@ if TYPE_CHECKING:
     )
     from deepagents_code.hooks.presenter import HookNoticeSeverity
     from deepagents_code.hooks.trust import WorkspaceTrust
+    from deepagents_code.launch_status import LaunchStatusSnapshot
     from deepagents_code.mcp_tools import MCPServerInfo
     from deepagents_code.model_catalog import ModelCatalog
     from deepagents_code.model_config import MissingProviderPackageError
     from deepagents_code.model_metadata import ModelMetadata, ModelPurpose
     from deepagents_code.plugins.models import (
+        BrokenPluginInstall,
         PluginDiscoveryResult,
         PluginInstance,
         PluginManifest,
@@ -1682,6 +1770,33 @@ def _load_terminal_progress_preference() -> bool:
         unset, unreadable, or malformed.
     """
     return _load_bool_display_preference("display.terminal_progress", fallback=True)
+
+
+def _approval_status_message(action_requests: Any) -> str:  # noqa: ANN401  # ActionRequest uses dynamic typing
+    """Return a one-line `OSC 7501` message naming the tools awaiting approval.
+
+    Tool arguments are left out: terminals may show the message in desktop
+    notifications.
+    """
+    names = [
+        name
+        for request in action_requests or []
+        if isinstance(request, dict) and isinstance(name := request.get("name"), str)
+    ]
+    return f"Approval needed: {', '.join(dict.fromkeys(names))}" if names else ""
+
+
+def _load_terminal_status_preference() -> bool:
+    """Resolve whether to emit `OSC 7501` program status reports.
+
+    Turn off with `DEEPAGENTS_CODE_TERMINAL_STATUS=0` or
+    `[ui].terminal_status = false`. `DEEPAGENTS_CODE_NO_TERMINAL_ESCAPE` still
+    disables all terminal escapes regardless of this value.
+
+    Returns:
+        The resolved preference, or `True` when unset, unreadable, or malformed.
+    """
+    return _load_bool_display_preference("display.terminal_status", fallback=True)
 
 
 def _save_terminal_theme_mapping_result(
@@ -2277,6 +2392,9 @@ class _ThreadHistoryPayload:
     )
     """Persisted thread-wide cost detail, or `None` when absent."""
 
+    session_side_cost_usd: float = field(default=0.0, kw_only=True)
+    """Side-question and thread-naming spend included in `session_cost_usd`."""
+
     transcript_messages: tuple[BaseMessage, ...] = ()
     """Validated checkpoint messages for Hooks transcript materialization."""
 
@@ -2538,6 +2656,46 @@ def _markdown_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> st
     return "\n".join(lines)
 
 
+_LAUNCH_STATUS_POLL_INTERVAL = 0.25
+"""Seconds between launch status polls while MCP discovery is running."""
+
+_LAUNCH_STATUS_MAX_FAILURES = 20
+"""Consecutive failed status polls before giving up on the server's status."""
+
+_LAUNCH_STATUS_MAX_WAIT = 900.0
+"""Seconds after which a still-pending launch status stops being polled."""
+
+
+async def _poll_launch_status(
+    agent: Any,  # noqa: ANN401  # `RemoteAgent`; annotated loosely like its callers
+) -> AsyncIterator[LaunchStatusSnapshot]:
+    """Yield the server's launch status until MCP and the runtime build are final.
+
+    Transient read errors are retried.
+
+    Raises:
+        TimeoutError: If the status is still pending after `_LAUNCH_STATUS_MAX_WAIT`.
+    """  # read errors propagate after `_LAUNCH_STATUS_MAX_FAILURES`
+    started = time.monotonic()
+    failures = 0
+    while True:
+        try:
+            snapshot = await agent.aget_launch_status()
+        except Exception:
+            failures += 1
+            if failures >= _LAUNCH_STATUS_MAX_FAILURES:
+                raise
+        else:
+            failures = 0
+            yield snapshot
+            if snapshot.runtime_state != "building" and snapshot.mcp_terminal:
+                return
+        if time.monotonic() - started > _LAUNCH_STATUS_MAX_WAIT:
+            msg = "The server's launch status did not settle in time"
+            raise TimeoutError(msg)
+        await asyncio.sleep(_LAUNCH_STATUS_POLL_INTERVAL)
+
+
 def _log_task_exception(task: asyncio.Task[Any]) -> None:
     """Done-callback that surfaces unhandled exceptions from fire-and-forget tasks.
 
@@ -2577,8 +2735,32 @@ def _build_model_switch_error_body(exc: BaseException) -> str | Content:
             ") or see the provider reference: ",
             (exc.docs_url, TStyle(underline=True, link=exc.docs_url)),
         )
-    from deepagents_code.client.remote_client import format_agent_exception
+    from langgraph_sdk.errors import ConflictError
 
+    from deepagents_code.client.remote_client import (
+        format_agent_exception,
+        workspace_conflict_diagnostics,
+    )
+
+    if isinstance(exc, ConflictError):
+        diagnostics = workspace_conflict_diagnostics(exc)
+        if diagnostics is not None and diagnostics.category in {
+            "policy_drift",
+            "config_drift",
+        }:
+            text = (
+                "Model switch blocked: this conversation's workspace settings "
+                "changed. The model was not changed.\n\n"
+                "Restore the original settings and relaunch to continue this "
+                "conversation, or use /clear to start a new conversation with "
+                "the current settings. The existing conversation is preserved."
+            )
+        else:
+            text = (
+                "Model switch blocked by a workspace conflict. "
+                f"The model was not changed.\n\n{format_agent_exception(exc)}"
+            )
+        return _build_agent_error_body(text, exc)
     return f"Failed to switch model: {format_agent_exception(exc)}"
 
 
@@ -3028,6 +3210,40 @@ class _StaticHeader(Header):
         event.stop()
 
 
+class _TranscriptSpacer(Static):
+    """Blank row block that stands in for unmounted transcript history.
+
+    `#messages` uses `layout: stream`, which ignores inline styles such as
+    `styles.height` and sizes each child from its content height. The spacer
+    therefore reports its row count as its content height. Otherwise it stays
+    one row tall, and the scroll view reaches its end before the newest message.
+    """
+
+    def __init__(self, spacer_id: str) -> None:
+        """Create a hidden spacer with no rows.
+
+        Args:
+            spacer_id: DOM id of the spacer.
+        """
+        super().__init__("", id=spacer_id, classes=_MESSAGE_SPACER_CLASS)
+        self._rows = 0
+        self.display = False
+
+    def set_rows(self, rows: int) -> None:
+        """Resize the spacer to `rows` terminal rows and hide it when empty."""
+        rows = max(0, rows)
+        if rows == self._rows:
+            return
+        self._rows = rows
+        self.display = rows > 0
+        self.refresh(layout=True)
+
+    @override
+    def get_content_height(self, container: Size, viewport: Size, width: int) -> int:
+        """Return the spacer row count as its content height."""
+        return self._rows
+
+
 class _ChatScroll(VerticalScroll):
     """Chat scroll container that doesn't steal focus when clicked.
 
@@ -3381,11 +3597,16 @@ class DeepAgentsApp(App):
             agent: Any,  # noqa: ANN401
             server_proc: Any,  # noqa: ANN401
             mcp_server_info: list[Any] | None,
+            *,
+            mcp_pending: bool = False,
         ) -> None:
             super().__init__()
             self.agent = agent
             self.server_proc = server_proc
             self.mcp_server_info = mcp_server_info
+            self.mcp_pending = mcp_pending
+            """Whether MCP status is still to be read from the server's status
+            route; `mcp_server_info` is then a placeholder."""
 
     class ServerStartFailed(Message):
         """Posted by the background server-startup worker on failure."""
@@ -3423,6 +3644,7 @@ class DeepAgentsApp(App):
         hook_trust: WorkspaceTrust | None = None,
         title: str | None = None,
         sub_title: str | None = None,
+        prespawned_server: PrespawnedServer | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize the Deep Agents application.
@@ -3470,8 +3692,8 @@ class DeepAgentsApp(App):
                 The app shows a status-bar connection state and starts the
                 server in the background using these kwargs
                 for `start_server_and_get_agent`.
-            mcp_preload_kwargs: Kwargs for `_preload_session_mcp_server_info`,
-                run concurrently with server startup when `server_kwargs` is set.
+            mcp_preload_kwargs: MCP launch settings (config path and project
+                trust), or `None` when MCP is disabled for the session.
             model_kwargs: Startup model selection retained for recovery.
 
                 When provided, the startup worker reads metadata from the server
@@ -3506,6 +3728,9 @@ class DeepAgentsApp(App):
                 substituted; otherwise the parent default is used.
 
                 Reassigning `app.sub_title` at runtime updates the header live.
+            prespawned_server: A server start already spawned for
+                `server_kwargs`. The startup worker adopts it instead of
+                spawning another; the caller reaps it if the app never does.
             **kwargs: Additional arguments passed to parent
         """
         super().__init__(**kwargs)
@@ -3537,6 +3762,16 @@ class DeepAgentsApp(App):
 
         self._terminal_progress_enabled = _load_terminal_progress_preference()
         """Whether to emit `OSC 9;4` taskbar progress (user preference)."""
+
+        from deepagents_code.program_status import (
+            AgentStatusTracker,
+            ProgramStatusReporter,
+        )
+
+        self._agent_status = AgentStatusTracker(
+            ProgramStatusReporter(enabled=_load_terminal_status_preference())
+        )
+        """Reports agent status to terminals such as Herdr with `OSC 7501`."""
 
         self.sync_terminal_background()
 
@@ -3711,6 +3946,22 @@ class DeepAgentsApp(App):
         self._mcp_server_info = mcp_server_info
         """MCP server metadata surfaced in the `/mcp` viewer."""
 
+        self._mcp_loading = False
+        """Whether MCP discovery is still running in the server.
+
+        Set when the server is ready before its MCP discovery finished;
+        `_watch_launch_status` clears it once the server reports a final list.
+        """
+
+        self._launch_status_task: asyncio.Task[None] | None = None
+        """Background poll of the server's launch status, if one is running."""
+
+        self._mcp_status_unavailable: str | None = None
+        """Why the MCP list is unknown, when discovery settled without one."""
+
+        self._mcp_logins_during_loading: set[str] = set()
+        """Servers logged into while discovery ran, applied once the list lands."""
+
         self._session_plugin_ids: frozenset[str] = frozenset()
         """Plugin ids loaded into the current session (startup or last `/reload`)."""
 
@@ -3719,6 +3970,9 @@ class DeepAgentsApp(App):
 
         self._discovered_plugin_ids: frozenset[str] = frozenset()
         """Plugin ids found by the latest background skill discovery."""
+
+        self._discovered_broken_plugins: tuple[BrokenPluginInstall, ...] = ()
+        """Enabled plugins with missing files found by the latest skill discovery."""
 
         self._mcp_optimistic_original_server_info: dict[str, MCPServerInfo] = {}
         """Pre-disable server metadata for optimistic viewer toggles."""
@@ -3843,6 +4097,8 @@ class DeepAgentsApp(App):
         if server_kwargs is not None:
             server_kwargs["cwd"] = self._cwd
         self._server_kwargs = server_kwargs
+        self._prespawned_server = prespawned_server
+        """Server start spawned before the app loaded; consumed on adoption."""
         self._thread_leases: dict[str, ThreadLease] = {}
         if (
             self._server_kwargs is None
@@ -3875,8 +4131,10 @@ class DeepAgentsApp(App):
         """Whether the first-launch no-model guidance has been mounted."""
 
         self._mcp_preload_kwargs = mcp_preload_kwargs
-        """Kwargs for `_preload_session_mcp_server_info`, run concurrently
-        with server startup when `server_kwargs` is set."""
+        """MCP launch settings, or `None` when MCP is disabled for the session.
+
+        MCP discovery itself runs once in the server; the client reads its
+        result from the server's launch status."""
 
         self._model_kwargs = model_kwargs
         """Startup model selection retained for recovery.
@@ -4670,6 +4928,9 @@ class DeepAgentsApp(App):
         self._thread_restored_cost_usd: float = 0.0
         """Checkpoint cost without a local per-model breakdown."""
 
+        self._thread_restored_side_cost_usd: float = 0.0
+        """Side-request spend already included in `_thread_restored_cost_usd`."""
+
         self._thread_has_restored_model_usage: bool = False
         """Whether checkpoint history proves model usage predating local stats."""
 
@@ -4996,6 +5257,7 @@ class DeepAgentsApp(App):
         gc.freeze()
         self._terminal_title.start()
         self._update_terminal_title()
+        self._agent_status.start()
         self.screen_change_signal.subscribe(self, self._on_thread_name_screen_change)
         self.app_resume_signal.subscribe(self, self._on_terminal_resume)
 
@@ -5468,6 +5730,8 @@ class DeepAgentsApp(App):
 
         if self._server_startup_deferred:
             await self._mount_deferred_start_notice()
+            if not self._onboarding_session:
+                await self._show_model_selector()
 
         # Fire-and-forget workers — none of these block the event loop.
 
@@ -6041,7 +6305,15 @@ class DeepAgentsApp(App):
         discovered = await self._discover_skills()
         if discovered:
             self._session_plugin_ids = self._discovered_plugin_ids
+            self._notify_broken_plugins(self._discovered_broken_plugins)
         return discovered
+
+    def _notify_broken_plugins(self, broken: tuple[BrokenPluginInstall, ...]) -> None:
+        """Warn once per process about each enabled plugin with missing files."""
+        from deepagents_code.plugins.discovery import claim_broken_install_notices
+
+        for item in claim_broken_install_notices(broken):
+            self.notify(item.message, severity="warning", timeout=10, markup=False)
 
     def _discover_skills_and_roots(
         self,
@@ -6059,9 +6331,12 @@ class DeepAgentsApp(App):
         from deepagents_code.skills.invocation import discover_skills_and_roots
 
         assistant_id = self._assistant_id or DEFAULT_ASSISTANT_ID
-        plugin_skill_sources, plugin_skill_roots, self._discovered_plugin_ids = (
-            discover_plugin_skill_state()
-        )
+        (
+            plugin_skill_sources,
+            plugin_skill_roots,
+            self._discovered_plugin_ids,
+            self._discovered_broken_plugins,
+        ) = discover_plugin_skill_state()
         return discover_skills_and_roots(
             assistant_id,
             plugin_skill_sources=plugin_skill_sources,
@@ -6428,32 +6703,22 @@ class DeepAgentsApp(App):
         self._server_kwargs["cwd"] = self._cwd
         # Spawn the server without waiting for the import prewarm: the
         # subprocess boots in parallel, and only the health check that follows
-        # imports into the prewarm's module graph on this thread.
-        coros: list[Any] = [
-            start_server_and_get_agent(
+        # imports into the prewarm's module graph on this thread. A server
+        # spawned before the app loaded is adopted instead, exactly once.
+        prespawned, self._prespawned_server = self._prespawned_server, None
+        if prespawned is not None:
+            server_start = prespawned.adopt(after_spawn=self._await_prewarm_imports)
+        else:
+            server_start = start_server_and_get_agent(
                 **self._server_kwargs,  # ty: ignore[invalid-argument-type]
                 after_spawn=self._await_prewarm_imports,
             )
-        ]
-
-        if self._mcp_preload_kwargs is not None:
-            from deepagents_code.main import _preload_session_mcp_server_info
-
-            preload_kwargs = self._mcp_preload_kwargs
-
-            async def _preload_mcp() -> list[MCPServerInfo] | None:
-                await self._await_prewarm_imports()
-                return await _preload_session_mcp_server_info(**preload_kwargs)
-
-            coros.append(_preload_mcp())
-
+        # MCP discovery runs once, in the server; `_watch_launch_status` reads
+        # its progress after `ServerReady` instead of discovering again here.
         try:
-            results = await asyncio.gather(*coros, return_exceptions=True)
-        except Exception as exc:  # noqa: BLE001  # defensive catch around gather
-            self.post_message(self.ServerStartFailed(error=exc))
-            return
-
-        server_result = results[0]
+            server_result: Any = await server_start
+        except Exception as exc:  # noqa: BLE001  # reported as a startup failure
+            server_result = exc
         if isinstance(server_result, BaseException):
             self.post_message(
                 self.ServerStartFailed(
@@ -6494,16 +6759,6 @@ class DeepAgentsApp(App):
             touch_recent_model(resolved_spec)
             self._model_kwargs = None  # consumed
 
-        mcp_info = None
-        if len(results) > 1 and not isinstance(results[1], BaseException):
-            mcp_info = results[1]
-        elif len(results) > 1 and isinstance(results[1], BaseException):
-            logger.warning(
-                "MCP metadata preload failed: %s",
-                results[1],
-                exc_info=results[1],
-            )
-
         # The server can win the race against `_post_paint_init`; make sure
         # the adapter exists before the agent becomes usable.
         await self._await_prewarm_imports()
@@ -6512,7 +6767,8 @@ class DeepAgentsApp(App):
             self.ServerReady(
                 agent=agent,
                 server_proc=server_proc,
-                mcp_server_info=mcp_info,
+                mcp_server_info=None,
+                mcp_pending=True,
             ),
         )
 
@@ -6538,19 +6794,178 @@ class DeepAgentsApp(App):
         except ScreenStackError:
             logger.debug("Screen stack empty during MCP state refresh", exc_info=True)
         self._sync_status_connection()
-        if self._active_mcp_viewer is not None:
+        # While MCP is still loading, an open `/mcp` keeps its connecting
+        # placeholder; it is refreshed once the server reports a final list.
+        if self._active_mcp_viewer is not None and not self._mcp_loading:
             viewer = self._active_mcp_viewer
 
+            unavailable = None if info else self._mcp_status_unavailable
+
             async def _refresh_viewer() -> None:
-                await viewer.refresh_server_info(info)
+                await viewer.refresh_server_info(info, unavailable=unavailable)
 
             task = asyncio.create_task(_refresh_viewer())
             task.add_done_callback(_log_task_exception)
         if self._active_plugin_manager is not None:
             self._active_plugin_manager.update_connection_state(
                 info,
-                mcp_connecting=False,
+                mcp_connecting=self._mcp_loading,
             )
+
+    def _start_launch_status_watch(self, agent: Any) -> None:  # noqa: ANN401
+        """Poll the server's launch status in the background for `agent`."""
+        self._cancel_launch_status_watch()
+        task = asyncio.create_task(self._watch_launch_status(agent))
+        task.add_done_callback(_log_task_exception)
+        self._launch_status_task = task
+
+    def _cancel_launch_status_watch(self) -> None:
+        """Stop any running launch status poll and clear its progress."""
+        task, self._launch_status_task = self._launch_status_task, None
+        if task is not None and not task.done():
+            task.cancel()
+        if self._status_bar is not None:
+            self._status_bar.set_mcp_progress(0, 0)
+
+    def _reset_mcp_loading(self, *, loading: bool = False) -> None:
+        """Stop following the launch status and start a fresh MCP loading state."""
+        self._cancel_launch_status_watch()
+        self._mcp_loading = loading
+        self._mcp_status_unavailable = None
+        self._mcp_logins_during_loading.clear()
+
+    def _launch_status_watch_active(self) -> bool:
+        """Whether a launch status poll is still running.
+
+        Returns:
+            `True` while the background poll task has not finished.
+        """
+        task = self._launch_status_task
+        return task is not None and not task.done()
+
+    async def _watch_launch_status(self, agent: Any) -> None:  # noqa: ANN401
+        """Follow the server's MCP discovery and runtime build to completion.
+
+        Runs after `ServerReady` when the server reported readiness before
+        finishing MCP discovery. Keeps one request in flight, ignores stale
+        snapshots, and stops when the agent changes, the app exits, or the
+        runtime build reaches a final state.
+        """
+        last: LaunchStatusSnapshot | None = None
+        try:
+            async for snapshot in _poll_launch_status(agent):
+                if self._exiting or self._agent is not agent:
+                    return
+                if snapshot.is_newer_than(last):
+                    last = snapshot
+                    await self._apply_launch_status(snapshot)
+        except Exception as exc:
+            logger.warning("Launch status unavailable; giving up", exc_info=True)
+            notice = (
+                "MCP status did not settle in time."
+                if isinstance(exc, TimeoutError)
+                else "MCP status could not be read."
+            )
+            self._settle_mcp_loading(None, notice=notice)
+
+    async def _apply_launch_status(self, snapshot: LaunchStatusSnapshot) -> None:
+        """Show MCP progress, the final server list, or a late build failure."""
+        if self._mcp_loading:
+            if snapshot.mcp_state in {"settled", "disabled"}:
+                self._settle_mcp_loading(list(snapshot.servers or []))
+            elif snapshot.mcp_state == "failed":
+                # A runtime failure gets its own error message below.
+                notice = (
+                    None
+                    if snapshot.runtime_state == "failed"
+                    else snapshot.mcp_error or "MCP discovery failed."
+                )
+                self._settle_mcp_loading(None, notice=notice)
+            elif self._status_bar is not None:
+                self._status_bar.set_mcp_progress(
+                    snapshot.mcp_settled, snapshot.mcp_total
+                )
+        if snapshot.runtime_state == "failed":
+            reason = await self._startup_error_from_server_log()
+            await self._mount_message(
+                ErrorMessage(
+                    "The agent failed to finish starting: "
+                    f"{reason or snapshot.runtime_error or 'unknown error'} "
+                    "Run /reload to retry.",
+                )
+            )
+
+    async def _startup_error_from_server_log(self) -> str | None:
+        """Read the full startup failure from this client's own server log.
+
+        The status route only carries a categorized error; the owned server's
+        log, which this client already captures, has the actionable message.
+
+        Returns:
+            The marked startup error, or `None` when none is available.
+        """
+        from deepagents_code.client.launch.server import (
+            _extract_startup_error_marker,
+        )
+
+        read_log = getattr(self._server_proc, "_read_log_file", None)
+        if not callable(read_log):
+            return None
+        try:
+            output = await asyncio.to_thread(read_log)
+        except Exception:
+            logger.debug("Could not read the server log", exc_info=True)
+            return None
+        if not isinstance(output, str):
+            return None
+        marker = _extract_startup_error_marker(output)
+        return f"{marker.rstrip('.')}." if marker else None
+
+    def _settle_mcp_loading(
+        self, servers: list[MCPServerInfo] | None, *, notice: str | None = None
+    ) -> None:
+        """End the MCP loading state with the server's final list, if any.
+
+        Args:
+            servers: The final server list, or `None` when it is unknown; the
+                last-known list is then kept.
+            notice: Warning to show when the list is unknown.
+        """
+        if not self._mcp_loading:
+            return
+        self._mcp_loading = False
+        if self._status_bar is not None:
+            self._status_bar.set_mcp_progress(0, 0)
+        if servers is None:
+            if notice is not None:
+                self.notify(
+                    f"{notice} Use /mcp to check.",
+                    severity="warning",
+                    timeout=8,
+                    markup=False,
+                )
+            if not self._mcp_server_info:
+                # Never let an unknown state read as "no servers configured".
+                self._mcp_status_unavailable = notice or "MCP status is unavailable."
+            servers = self._mcp_server_info
+        else:
+            self._mcp_status_unavailable = None
+        self._mcp_server_info = servers
+        if servers is not None:
+            # Logins finished while discovery was running apply to the list
+            # that just arrived, unless discovery already used the new token.
+            still_needed = {
+                server.name for server in servers if server.status == "unauthenticated"
+            }
+            replay = self._mcp_logins_during_loading & still_needed
+            for name in sorted(replay):
+                self._apply_optimistic_mcp_login_pending_state(name)
+            if self._mcp_logins_during_loading and not replay:
+                # Discovery already used every new token; nothing to reconnect.
+                self._pending_mcp_login_reconnect = False
+                self._sync_pending_mcp_reconnect()
+        self._mcp_logins_during_loading.clear()
+        self._refresh_mcp_client_state()
 
     def on_deep_agents_app_server_ready(self, event: ServerReady) -> None:
         """Handle successful background server startup."""
@@ -6561,9 +6976,15 @@ class DeepAgentsApp(App):
         self._connecting = False
         self._reconnecting = False
         self._connection_ready_event.set()
+        self._agent_status.clear_error()
         self._agent = event.agent
         self._server_proc = event.server_proc
-        self._mcp_server_info = event.mcp_server_info
+        self._reset_mcp_loading(
+            loading=event.mcp_pending and self._mcp_preload_kwargs is not None
+        )
+        self._mcp_server_info = (
+            [] if event.mcp_pending and not self._mcp_loading else event.mcp_server_info
+        )
         self._mcp_optimistic_original_server_info.clear()
         self._pending_mcp_login_reconnect = False
         self._pending_mcp_disable_reconnect_servers.clear()
@@ -6592,6 +7013,8 @@ class DeepAgentsApp(App):
             task = asyncio.create_task(_drop())
             task.add_done_callback(_log_task_exception)
         self._refresh_mcp_client_state()
+        if event.mcp_pending:
+            self._start_launch_status_watch(event.agent)
 
         # Refresh the status bar model so a successful retry after a failed
         # startup (e.g. `/model` switching providers after `ModelConfigError`)
@@ -6632,6 +7055,7 @@ class DeepAgentsApp(App):
 
     def on_deep_agents_app_server_start_failed(self, event: ServerStartFailed) -> None:
         """Handle background server startup failure."""
+        from deepagents_code.client.launch.server import ServerStartupTimeoutError
         from deepagents_code.mcp_tools import MCPConfigError
         from deepagents_code.model_config import (
             MissingCredentialsError,
@@ -6643,6 +7067,9 @@ class DeepAgentsApp(App):
         self._resuming = False
         self._restoring_resumed_history = False
         self._connection_ready_event.set()
+        # A failed (re)start ends any MCP loading state from the previous agent;
+        # nothing is left to settle it.
+        self._reset_mcp_loading()
 
         # A failed startup settles the connection just as `ServerReady` does.
         # Without this the manager keeps `mcp_connecting=True` for the life of
@@ -6703,20 +7130,37 @@ class DeepAgentsApp(App):
 
         # Failure surfaces only in chat — keeps recovery hint adjacent to the
         # input. Banner is set to idle above to drop the connecting spinner.
-        text = f"Server failed to start: {self._server_startup_error}"
+        if isinstance(event.error, MissingCredentialsError):
+            text = f"Model setup required: {event.error}"
+        elif isinstance(event.error, ServerStartupTimeoutError):
+            if self._server_kwargs is None:
+                recovery = "Check that the remote server is reachable, then reconnect."
+            elif self._server_proc is not None:
+                recovery = "Run `/restart` to try again."
+            else:
+                recovery = "Use `/model` to select a model and retry startup."
+            text = (
+                f"Server startup timed out. {recovery} "
+                "Press Ctrl+\\ to inspect the startup error in the Debug Console."
+            )
+        else:
+            text = f"Server failed to start: {self._server_startup_error}"
+        from deepagents_code.program_status import TurnOutcome
+
+        self._agent_status.set_outcome(TurnOutcome.ERROR, text)
         if had_deferred_actions:
             text += (
-                "\n\nQueued changes were not applied. "
-                "Reissue those commands to try again."
+                "\n\nCommands you ran while the server was starting were "
+                "not applied. Run them again once it is up."
             )
         if (
             self._server_startup_missing_credentials_provider is not None
             and self._server_kwargs is not None
         ):
             text += (
-                "\n\nHint: run `/auth` to add a key for this provider, then "
-                "`/model <provider>:<model>` to retry startup. Or pick a "
-                "different provider directly with `/model`."
+                "\n\nRun `/auth` to configure this "
+                "provider; startup will retry automatically after you save. "
+                "Or use `/model` to choose a different provider."
             )
         elif (
             self._server_startup_missing_provider_package is not None
@@ -7942,22 +8386,26 @@ class DeepAgentsApp(App):
                 AppMessage("Skipped dependency refresh (debug mode)."),
             )
             return
-        success, output = await perform_dependency_refresh(
+        outcome = await perform_dependency_refresh(
             include_prereleases=include_prereleases,
         )
-        if not success:
+        if outcome.deferred:
+            # Nothing ran; the guidance names the command to run instead.
+            await self._mount_message(AppMessage(outcome.output))
+            return
+        if not outcome.success:
             # Lead with the start of the output for parity with the upgrade
             # failure path; uv prints the actionable summary (e.g. "No solution
             # found") first. The full output is persisted to the update log.
-            detail = f": {output[:200]}" if output else ""
+            detail = f": {outcome.output[:200]}" if outcome.output else ""
             await self._mount_message(
                 AppMessage(
                     f"Dependency refresh failed{detail}",
                 ),
             )
             return
-        changes = parse_dependency_changes(output)
-        if output.strip() and not changes:
+        changes = parse_dependency_changes(outcome.output)
+        if outcome.output.strip() and not changes:
             # The refresh succeeded but nothing parsed out of uv's diff. Either
             # nothing moved, or uv's output format drifted past our parser. Leave
             # a breadcrumb so the latter doesn't masquerade as "up to date"
@@ -8302,6 +8750,11 @@ class DeepAgentsApp(App):
             )
             return False
 
+        if outcome.deferred:
+            # Nothing ran; the guidance names the command to run instead.
+            await self._mount_message(AppMessage(outcome.output))
+            return False
+
         if not outcome.success:
             # Tail the last 200 chars — uv resolver prints the resolved
             # error at the end, not the beginning.
@@ -8510,7 +8963,7 @@ class DeepAgentsApp(App):
                 )
             )
             raise asyncio.CancelledError
-        if outcome.extra_was_absent:
+        if outcome.extra_was_absent or outcome.deferred:
             await self._mount_message(AppMessage(outcome.output))
             return
         if not outcome.success:
@@ -8670,7 +9123,7 @@ class DeepAgentsApp(App):
             AppMessage(f"Installing package '{package}'..."),
         )
         try:
-            success, output = await perform_install_package(package, log_path=log_path)
+            outcome = await perform_install_package(package, log_path=log_path)
         except OSError as exc:
             # Let `asyncio.CancelledError` propagate: on the message pump
             # swallowing it would suppress shutdown, and on the detached
@@ -8683,8 +9136,13 @@ class DeepAgentsApp(App):
             )
             return
 
-        if not success:
-            detail = f": {output[-200:]}" if output else ""
+        if outcome.deferred:
+            # Nothing ran; the guidance names the command to run instead.
+            await self._mount_message(AppMessage(outcome.output))
+            return
+
+        if not outcome.success:
+            detail = f": {outcome.output[-200:]}" if outcome.output else ""
             await self._mount_message(
                 ErrorMessage(
                     f"Install failed{detail}\nLog: {log_path}",
@@ -9255,7 +9713,56 @@ class DeepAgentsApp(App):
     def _refresh_session_cost_display(self) -> None:
         """Show the server total plus any spend it has not accounted for yet."""
         if self._status_bar:
-            self._status_bar.set_cost(self._displayed_cost_usd)
+            self._status_bar.set_cost(
+                self._displayed_cost_usd, partial=self._thread_cost_is_partial()
+            )
+
+    def _has_unknown_restored_usage(self) -> bool:
+        """Report restored model usage whose pricing details were not persisted.
+
+        Returns:
+            `True` when the checkpoint shows model usage but no priced total.
+        """
+        return (
+            self._thread_has_restored_model_usage
+            and self._thread_restored_cost_usd <= 0
+        )
+
+    def _thread_cost_is_partial(self) -> bool:
+        """Report whether the thread total omits usage that could not be priced.
+
+        Shared by the footer marker and the `/cost` summary so they agree on
+        when the displayed total may understate the real spend.
+
+        Returns:
+            `True` when a recorded request was unpriced or restored usage has
+                no pricing details.
+        """
+        stats = self._thread_stats
+        return (
+            stats.priced_request_count < stats.request_count
+            or self._has_unknown_restored_usage()
+            or self._breakdown_has_unpriced_requests()
+        )
+
+    def _breakdown_has_unpriced_requests(self) -> bool:
+        """Report unpriced requests recorded in the thread-wide breakdown.
+
+        `_thread_stats` starts empty on resume, so a restored thread that mixed
+        priced and unpriced requests is only visible through the checkpointed
+        breakdown counts.
+
+        Returns:
+            `True` when the breakdown records more requests than it priced.
+        """
+        breakdown = self._session_cost_breakdown
+        if not isinstance(breakdown, Mapping):
+            return False
+        requests = breakdown.get("request_count")
+        priced = breakdown.get("priced_request_count")
+        return (
+            isinstance(requests, int) and isinstance(priced, int) and priced < requests
+        )
 
     def _reset_thread_usage(
         self,
@@ -9263,6 +9770,7 @@ class DeepAgentsApp(App):
         *,
         has_restored_model_usage: bool = False,
         breakdown: Mapping[str, object] | None = None,
+        side_cost_usd: float = 0.0,
     ) -> None:
         """Start local usage details for a newly activated thread.
 
@@ -9270,10 +9778,12 @@ class DeepAgentsApp(App):
             cost_usd: Cumulative cost restored from that thread's checkpoint.
             has_restored_model_usage: Whether restored history contains model usage.
             breakdown: Structured cost detail restored from the checkpoint.
+            side_cost_usd: Side-request spend already included in `cost_usd`.
         """
         self._thread_stats = SessionStats()
         self._session_cost_breakdown = breakdown
         self._thread_restored_cost_usd = _coerce_session_cost_usd(cost_usd)
+        self._thread_restored_side_cost_usd = _coerce_session_cost_usd(side_cost_usd)
         self._thread_has_restored_model_usage = (
             has_restored_model_usage or self._thread_restored_cost_usd > 0
         )
@@ -9298,6 +9808,9 @@ class DeepAgentsApp(App):
 
     def _mark_thread_turn_completed(self) -> None:
         """Record a clean stream end for the thread that owns the active turn."""
+        from deepagents_code.program_status import TurnOutcome
+
+        self._agent_status.set_outcome(TurnOutcome.DONE)
         if self._inflight_thread_id == self._lc_thread_id:
             self._thread_has_completed_turn = True
 
@@ -9400,6 +9913,25 @@ class DeepAgentsApp(App):
 
         return not pricing_data_available()
 
+    def _current_side_cost_usd(self) -> float:
+        """Side-question and thread-naming spend since this thread was loaded.
+
+        These requests are charged outside the turn stream, so they never reach
+        the per-type or per-model stats.
+
+        Returns:
+            Spend in USD, or `0.0` without a server-backed agent.
+        """
+        remote = self._remote_agent()
+        if remote is None or not self._lc_thread_id:
+            return 0.0
+        side_cost_usd = _coerce_session_cost_usd(
+            remote.get_cached_side_cost(
+                {"configurable": {"thread_id": self._lc_thread_id}}
+            )
+        )
+        return max(side_cost_usd - self._thread_restored_side_cost_usd, 0.0)
+
     def _format_cost_summary(self) -> str:
         """Build the running total and type/model breakdown for `/cost`.
 
@@ -9409,10 +9941,7 @@ class DeepAgentsApp(App):
         displayed_cost_usd = self._displayed_cost_usd
         request_count = self._thread_stats.request_count
         priced_request_count = self._thread_stats.priced_request_count
-        has_unknown_restored_usage = (
-            self._thread_has_restored_model_usage
-            and self._thread_restored_cost_usd <= 0
-        )
+        has_unknown_restored_usage = self._has_unknown_restored_usage()
         if displayed_cost_usd <= 0 and not priced_request_count:
             if not request_count:
                 if has_unknown_restored_usage:
@@ -9455,21 +9984,18 @@ class DeepAgentsApp(App):
             return "\n".join(lines)
 
         has_unpriced_requests = priced_request_count < request_count
+        is_partial = self._thread_cost_is_partial()
         heading = (
             "Estimated cost for priced requests"
-            if has_unpriced_requests or has_unknown_restored_usage
+            if is_partial
             else "Estimated thread cost"
         )
         lines = [f"{heading}: {format_cost(displayed_cost_usd)}"]
         if has_unpriced_requests:
-            included_verb = "is" if priced_request_count == 1 else "are"
             lines.extend(
                 [
                     "",
-                    (
-                        f"{priced_request_count} of {request_count} recorded requests "
-                        f"{included_verb} included."
-                    ),
+                    self._priced_agent_request_line(),
                     "",
                     *self._unpriced_request_lines(),
                 ]
@@ -9489,7 +10015,7 @@ class DeepAgentsApp(App):
             # requests priced, later ones could not. Gating this on a zero total
             # would leave those sessions blaming the models instead.
             lines.extend(["", _PRICING_UNAVAILABLE_MESSAGE])
-        if has_unpriced_requests or has_unknown_restored_usage:
+        if is_partial:
             lines.append("The full thread cost may be higher.")
         priced_kinds = [
             (kind, self._thread_stats.per_kind[kind])
@@ -9497,11 +10023,16 @@ class DeepAgentsApp(App):
             if kind in self._thread_stats.per_kind
             and self._thread_stats.per_kind[kind].priced_request_count
         ]
-        if priced_kinds:
+        side_cost_usd = self._current_side_cost_usd()
+        if priced_kinds or side_cost_usd > 0:
             lines.extend(["", "By type since this thread was loaded:"])
             for kind, kind_stats in priced_kinds:
                 lines.append(
                     f"- {USAGE_KIND_LABELS[kind]}: {format_cost(kind_stats.cost_usd)}"
+                )
+            if side_cost_usd > 0:
+                lines.append(
+                    f"- Side questions and thread names: {format_cost(side_cost_usd)}"
                 )
         priced_models = [
             model
@@ -9533,7 +10064,9 @@ class DeepAgentsApp(App):
             0.0,
         )
         detail_gap_usd = (
-            authoritative_current_cost_usd - self._thread_stats.total_cost_usd
+            authoritative_current_cost_usd
+            - side_cost_usd
+            - self._thread_stats.total_cost_usd
         )
         comparison_tolerance = max(authoritative_current_cost_usd * 1e-6, 1e-9)
         if detail_gap_usd > comparison_tolerance:
@@ -9560,6 +10093,23 @@ class DeepAgentsApp(App):
                 "credits, or fees not represented here."
             )
         return "\n".join(lines)
+
+    def _priced_agent_request_line(self) -> str:
+        """Say how many agent requests were priced, and what that count omits.
+
+        The count comes from agent requests since this thread was loaded. Side
+        questions and thread names are charged outside it, so a non-zero total
+        beside "0 of 1" needs that said explicitly.
+
+        Returns:
+            One sentence for the cost summary.
+        """
+        priced = self._thread_stats.priced_request_count
+        total = self._thread_stats.request_count
+        line = f"Priced agent requests: {priced} of {total}."
+        if self._current_side_cost_usd() > 0:
+            line += " Side questions and thread names are counted separately."
+        return line
 
     def _unpriced_request_lines(self) -> list[str]:
         """Describe model requests omitted because no price was available.
@@ -9842,10 +10392,13 @@ class DeepAgentsApp(App):
         """Show reconciled cache expiry independently of handoff preferences."""
         if not self.screen_stack:
             return
-        banners = self.screen_stack[0].query("#cache-expired-banner")
-        if banners:
+        # Polled every second: an `#id` `query_one` takes Textual's cached id
+        # lookup, while `query(...)` would walk every transcript widget.
+        banner = self.screen_stack[0].query_one_optional(
+            "#cache-expired-banner", Static
+        )
+        if banner is not None:
             expires_at = self._status_bar.cache_expires_at if self._status_bar else None
-            banner = banners.first(Static)
             banner.display = (
                 not self._cache_reconciliation_pending
                 and expires_at is not None
@@ -9860,7 +10413,11 @@ class DeepAgentsApp(App):
                     if count:
                         age = f"{count} {unit}{'s' if count != 1 else ''} ago"
                         break
-                banner.update(f"Prompt cache expired at {expired_at} ({age})")
+                text = f"Prompt cache expired at {expired_at} ({age})"
+                # The text changes at most once a minute per window; skip the
+                # per-tick relayout that `update` would otherwise force.
+                if banner.content != text:
+                    banner.update(text)
 
     def _check_idle_compaction(self) -> None:
         """Reserve one offload per warm cache window, without yielding to input."""
@@ -9887,7 +10444,7 @@ class DeepAgentsApp(App):
         ):
             return
         self._idle_compaction_seen[thread_id] = expires_at
-        self._set_agent_running(True)
+        self._set_agent_running(True, report_status=False)
         try:
             self._offload_worker = self.run_worker(
                 self._run_offload_task(idle_window=(thread_id, expires_at)),
@@ -10520,14 +11077,25 @@ class DeepAgentsApp(App):
             self._check_hydration_below_needed()
 
     async def _fill_history_viewport(self) -> None:
-        """Hydrate a compact resumed tail until scrolling becomes possible."""
+        """Hydrate a compact resumed tail until it fills the viewport.
+
+        The top spacer reserves rows for archived history, so a short tail can
+        scroll yet still show blank spacer rows above it at the end of the
+        view. Keep hydrating until the rows below the spacer fill the viewport.
+        """
         if not self._message_store.has_messages_above:
             return
         try:
             chat = self.query_one("#chat", VerticalScroll)
+            messages = chat.query_one("#messages", Container)
+            top = messages.query_one(f"#{_MESSAGE_TOP_SPACER_ID}", _TranscriptSpacer)
         except NoMatches:
             return
-        if chat.max_scroll_y > 0:
+        # Resume pins the view to the end, which may not have landed yet, so
+        # measure the rows below the spacer instead of the scroll offset.
+        spacer_bottom = messages.virtual_region.y + top.virtual_region.bottom
+        tail_rows = chat.virtual_size.height - spacer_bottom
+        if not top.display or tail_rows >= chat.scrollable_content_region.height:
             return
         if await self._hydrate_messages(
             "above", count=self._message_store.HYDRATE_BUFFER
@@ -10863,10 +11431,12 @@ class DeepAgentsApp(App):
         return None
 
     @staticmethod
-    def _bottom_spacer(container: Container) -> Static | None:
+    def _bottom_spacer(container: Container) -> _TranscriptSpacer | None:
         """Return the bottom transcript spacer if it is mounted."""
         with suppress(NoMatches):
-            return container.query_one(f"#{_MESSAGE_BOTTOM_SPACER_ID}", Static)
+            return container.query_one(
+                f"#{_MESSAGE_BOTTOM_SPACER_ID}", _TranscriptSpacer
+            )
         return None
 
     async def _mount_transcript_nodes(
@@ -10891,7 +11461,7 @@ class DeepAgentsApp(App):
             return
 
         if not container.query(f"#{_MESSAGE_TOP_SPACER_ID}"):
-            top = Static("", id=_MESSAGE_TOP_SPACER_ID, classes=_MESSAGE_SPACER_CLASS)
+            top = _TranscriptSpacer(_MESSAGE_TOP_SPACER_ID)
             first = next(
                 (child for child in container.children if child.parent is container),
                 None,
@@ -10902,11 +11472,7 @@ class DeepAgentsApp(App):
                 await container.mount(top, before=first)
 
         if not container.query(f"#{_MESSAGE_BOTTOM_SPACER_ID}"):
-            bottom = Static(
-                "",
-                id=_MESSAGE_BOTTOM_SPACER_ID,
-                classes=_MESSAGE_SPACER_CLASS,
-            )
+            bottom = _TranscriptSpacer(_MESSAGE_BOTTOM_SPACER_ID)
             anchor = self._loading_widget
             if anchor is None or anchor.parent is not container:
                 anchor = self._first_mounted_queued_widget(container)
@@ -10917,13 +11483,6 @@ class DeepAgentsApp(App):
 
         self._sync_transcript_spacers(container)
 
-    @staticmethod
-    def _set_spacer_height(widget: Static, height: int) -> None:
-        """Set spacer height in terminal rows."""
-        rows = max(0, height)
-        widget.styles.height = rows
-        widget.display = rows > 0
-
     def _sync_transcript_spacers(self, container: Container | None = None) -> None:
         """Update spacer rows from the current `MessageStore` visible range."""
         if container is None:
@@ -10932,14 +11491,15 @@ class DeepAgentsApp(App):
             except NoMatches:
                 return
         try:
-            top = container.query_one(f"#{_MESSAGE_TOP_SPACER_ID}", Static)
-            bottom = container.query_one(f"#{_MESSAGE_BOTTOM_SPACER_ID}", Static)
+            top = container.query_one(f"#{_MESSAGE_TOP_SPACER_ID}", _TranscriptSpacer)
+            bottom = container.query_one(
+                f"#{_MESSAGE_BOTTOM_SPACER_ID}", _TranscriptSpacer
+            )
         except NoMatches:
             return
         start, end = self._message_store.get_visible_range()
-        self._set_spacer_height(top, self._message_store.range_height(0, start))
-        self._set_spacer_height(
-            bottom,
+        top.set_rows(self._message_store.range_height(0, start))
+        bottom.set_rows(
             self._message_store.range_height(end, self._message_store.total_count),
         )
 
@@ -10954,21 +11514,52 @@ class DeepAgentsApp(App):
             messages = self.query_one("#messages", Container)
         except NoMatches:
             return
+        heights = self._transcript_row_heights(list(messages.children))
         changed = False
         for message_id in message_ids:
-            try:
-                widget = messages.query_one(f"#{message_id}")
-            except NoMatches:
+            if message_id not in heights:
                 continue
-            height = max(1, widget.region.height)
-            footer_id = _message_timestamp_footer_id(message_id)
-            with suppress(NoMatches):
-                footer = messages.query_one(f"#{footer_id}")
-                if footer.display:
-                    height += max(1, footer.region.height)
-            changed = self._message_store.set_height_hint(message_id, height) or changed
+            rows, hidden = heights[message_id]
+            changed = (
+                self._message_store.set_height_hint(message_id, rows, hidden=hidden)
+                or changed
+            )
         if changed:
             self._sync_transcript_spacers(messages)
+
+    def _transcript_row_heights(
+        self, children: Sequence[Widget]
+    ) -> dict[str, tuple[int, bool]]:
+        """Attribute every laid-out transcript row to a store message.
+
+        A message owns its own slot plus its timestamp footer. A
+        `ToolGroupSummary` is not a store row, so its slot goes to the next
+        store message (the run's anchor). That message is hidden while the
+        group is folded, so without this the summary line would count as zero
+        rows. Other non-store children (spacers, transient notices) are not
+        attributed.
+
+        Returns:
+            Map of message ID to `(rows, hidden)`, where `hidden` is whether the
+                message widget itself is not displayed.
+        """
+        slots = _displayed_row_slots(children)
+        heights: dict[str, tuple[int, bool]] = {}
+        owner: str | None = None
+        carry = 0
+        for child in children:
+            rows = slots.get(child, 0)
+            if isinstance(child, ToolGroupSummary):
+                carry += rows
+            elif owner is not None and child.id == _message_timestamp_footer_id(owner):
+                owned, hidden = heights[owner]
+                heights[owner] = (owned + rows, hidden)
+            elif child.id and self._message_store.get_message(child.id) is not None:
+                heights[child.id] = (rows + carry, not child.display)
+                owner, carry = child.id, 0
+            else:
+                owner = None
+        return heights
 
     async def _mount_transient_app_message(self, content: str) -> AppMessage | None:
         """Mount an `AppMessage` that is not tracked by the message store.
@@ -11254,6 +11845,13 @@ class DeepAgentsApp(App):
         # remaining case where a future is abandoned without completing.
         self._pause_loading_spinner_for_approval()
         result_future.add_done_callback(self._resume_loading_spinner_after_approval)
+        from deepagents_code.program_status import BlockedKind
+
+        self._agent_status.track(
+            result_future,
+            BlockedKind.PERMISSION,
+            _approval_status_message(action_requests),
+        )
 
         # Create menu with unique ID to avoid conflicts
         from deepagents_code.tui.widgets.approval import ApprovalMenu
@@ -11523,6 +12121,9 @@ class DeepAgentsApp(App):
             )
             return False
 
+        if not await self._validate_auto_classifier():
+            return False
+
         if not has_auto_mode_notice():
             pending: asyncio.Future[bool] | None = getattr(
                 self, "_auto_mode_confirmation_future", None
@@ -11718,6 +12319,13 @@ class DeepAgentsApp(App):
         unique_id = f"ask-user-menu-{uuid.uuid4().hex[:8]}"
         menu = AskUserMenu(questions, id=unique_id)
         menu.set_future(result_future)
+        from deepagents_code.program_status import BlockedKind
+
+        self._agent_status.track(
+            result_future,
+            BlockedKind.QUESTION,
+            questions[0]["question"] if questions else "",
+        )
 
         self._pending_ask_user_widget = menu
 
@@ -11864,6 +12472,11 @@ class DeepAgentsApp(App):
             id=unique_id,
         )
         menu.set_future(result_future)
+        from deepagents_code.program_status import BlockedKind
+
+        self._agent_status.track(
+            result_future, BlockedKind.PERMISSION, "Review the goal's criteria"
+        )
         self._pending_goal_review_widget = menu
         self._pending_goal_review_future = result_future
 
@@ -13688,6 +14301,7 @@ class DeepAgentsApp(App):
         if self._exiting:
             return
 
+        self._last_typed_at = None
         value = event.value
         mode: InputMode = event.mode  # ty: ignore[invalid-assignment]  # Textual event mode is str at type level but InputMode at runtime
 
@@ -13972,12 +14586,9 @@ class DeepAgentsApp(App):
                     )
                 else:
                     msg = AssistantMessage(f"```text\n{output}\n```", local_only=True)
-                    # `write_initial_content` queries the composed Markdown
-                    # child, so it raises `NoMatches` on a widget that never
-                    # reached the screen. `_mount_message` returns `False`
-                    # exactly then (teardown mid-command), so skip the write
-                    # rather than turning an ordinary shutdown race into a
-                    # spurious "Shell command crashed" in the log.
+                    # `_mount_message` returns `False` when the screen was
+                    # torn down mid-command; the row never shows then, so
+                    # log that instead of writing to a detached widget.
                     if await self._mount_message(msg):
                         await msg.write_initial_content()
                     else:
@@ -14314,6 +14925,7 @@ class DeepAgentsApp(App):
             LangSmithApiError,
             LangSmithImportError,
             LangSmithLookupTimeoutError,
+            LangSmithPermissionError,
             LangSmithProjectNotFoundError,
             _assemble_langsmith_thread_url,
             fetch_langsmith_project_url_or_raise,
@@ -14421,6 +15033,26 @@ class DeepAgentsApp(App):
                     f"{project_name!r} yet. The project is created automatically "
                     "the first time a run is traced — try `/trace` again after "
                     "your first message.",
+                ),
+            )
+            return
+        except LangSmithPermissionError as exc:
+            logger.warning(
+                "LangSmith API key cannot read projects; cannot resolve thread "
+                "URL for %s: %s",
+                thread_id,
+                exc,
+            )
+            from deepagents_code._env_vars import LANGSMITH_PROJECT_URL
+
+            await self._mount_message(UserMessage(command))
+            await self._mount_message(
+                AppMessage(
+                    "LangSmith denied the lookup of project "
+                    f"{project_name!r} (HTTP 403), so the thread URL cannot be "
+                    "resolved. The API key may lack project read access, or "
+                    "may not belong to this workspace. Set "
+                    f"`{LANGSMITH_PROJECT_URL}` to skip the lookup.",
                 ),
             )
             return
@@ -14736,7 +15368,7 @@ class DeepAgentsApp(App):
         try:
             import httpx
 
-            async with httpx.AsyncClient(timeout=2.0) as client:
+            async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
                 response = await client.get(f"{self._server_proc.url}/extensions")
                 response.raise_for_status()
                 payload = response.json()
@@ -14846,7 +15478,8 @@ class DeepAgentsApp(App):
         for group in catalog.groups:
             if not group.tools:
                 continue
-            blocks.append(f"### {_escape_markdown(group.label)}")
+            count = f" ({len(group.tools)})" if group.source == "mcp" else ""
+            blocks.append(f"### {_escape_markdown(group.label)}{count}")
             if group.source == "mcp":
                 has_mcp_tools = True
                 blocks.append(
@@ -14954,13 +15587,22 @@ class DeepAgentsApp(App):
         while self._agent_running or self._agent_reconciling:
             await self._agent_quiescent.wait()
 
-    def _set_agent_running(self, running: bool) -> None:
-        """Keep the agent-running flag and quiescence event synchronized."""
+    def _set_agent_running(self, running: bool, *, report_status: bool = True) -> None:
+        """Keep the agent-running flag and quiescence event synchronized.
+
+        Args:
+            running: Whether the agent (or exclusive app work) is busy.
+            report_status: Report the change as `OSC 7501` status. Background
+                maintenance passes `False` so it does not replace an unseen
+                `done` with `working` and then `idle`.
+        """
         if running:
             self._agent_quiescent.clear()
         self._agent_running = running
         if not running and not self._agent_reconciling:
             self._agent_quiescent.set()
+        if report_status:
+            self._agent_status.set_working(running)
 
     @asynccontextmanager
     async def _goal_state_mutation_boundary(self) -> AsyncIterator[None]:
@@ -15052,7 +15694,9 @@ class DeepAgentsApp(App):
             latest = latest_goal_state_notice(messages)
             latest_candidate = latest_goal_state_message_index(messages)
             fingerprint = goal_state_fingerprint(desired_state)
-            event = state_values.get("_summarization_event")
+            event = _anchor_summarization_event(
+                state_values.get("_summarization_event"), messages
+            )
             validated_cutoff = _validated_summarization_cutoff(
                 event,
                 message_count=len(messages),
@@ -18053,8 +18697,7 @@ class DeepAgentsApp(App):
                     msg += f"\n\n{self._format_cost_summary()}"
                 await self._mount_message(AppMessage(msg))
         elif cmd == "/cost":
-            await self._mount_message(UserMessage(command))
-            await self._mount_message(AppMessage(self._format_cost_summary()))
+            self.action_open_cost_breakdown()
         elif cmd == "/tools":
             await self._handle_tools_command(command)
         elif cmd == "/extensions":
@@ -18232,8 +18875,9 @@ class DeepAgentsApp(App):
     async def _request_skill_trust(self, skill_name: str, directory: str) -> bool:
         """Ask whether to trust a skill directory for the agent server.
 
-        The server saves an approval. A denial is remembered for the session so
-        the same directory is not asked about again.
+        The server saves an approval. A denial is remembered until `/reload` so
+        the same directory is not asked about again; later refusals say so
+        instead of failing silently.
 
         Args:
             skill_name: Skill the user invoked, for the prompt.
@@ -18245,11 +18889,27 @@ class DeepAgentsApp(App):
         from deepagents_code.tui.widgets.skill_trust import SkillTrustScreen
 
         if directory in self._skill_trust_denied:
-            return False
-        try:
-            allowed = await self._push_screen_wait(
-                SkillTrustScreen(skill_name, directory)
+            await self._mount_message(
+                AppMessage(
+                    Content.from_markup(
+                        "Skill $skill was not loaded: you denied trust for "
+                        "$directory earlier in this session. Run /reload to "
+                        "be asked again.",
+                        skill=skill_name,
+                        directory=directory,
+                    )
+                )
             )
+            return False
+        from deepagents_code.program_status import BlockedKind
+
+        try:
+            with self._agent_status.blocked(
+                BlockedKind.PERMISSION, f"Trust skill {skill_name}?"
+            ):
+                allowed = await self._push_screen_wait(
+                    SkillTrustScreen(skill_name, directory)
+                )
         except Exception:
             # Fail closed: a prompt that cannot display is a deny.
             logger.warning(
@@ -18513,6 +19173,10 @@ class DeepAgentsApp(App):
                 if removed_skills:
                     skill_lines.append(f"  - Removed: {', '.join(removed_skills)}")
                 report += "\nSkills updated:\n" + "\n".join(skill_lines)
+            if self._skill_trust_denied:
+                # Re-prompt for skill directories denied earlier in the session.
+                self._skill_trust_denied.clear()
+                report += "\nSkill trust denials cleared; you'll be asked again."
 
             # Rediscover plugins and restart the owned server so plugin MCP config
             # is picked up without a separate slash command.
@@ -18598,6 +19262,12 @@ class DeepAgentsApp(App):
                         f"\n{len(plugin_result.warnings)} plugin warning(s) "
                         "during load."
                     )
+                if plugin_result.broken:
+                    count = len(plugin_result.broken)
+                    noun = "plugin needs" if count == 1 else "plugins need"
+                    report += (
+                        f"\n{count} {noun} repair; reinstall or disable via /plugins."
+                    )
 
                 if self._server_proc is not None and self._server_kwargs is not None:
                     if self._agent_running and self._agent_worker:
@@ -18630,7 +19300,7 @@ class DeepAgentsApp(App):
                     if restart_result.restarted:
                         server_fresh = True
                         self._session_plugin_ids = discovered_plugin_ids
-                        report += "\nAgent server restarted for plugin MCP."
+                        report += "\nAgent server restarted."
                         if restart_result.mcp_status == "disabled":
                             # `--no-mcp`: there is nothing to refresh, so an
                             # empty diff is the truth rather than an unknown.
@@ -18643,6 +19313,10 @@ class DeepAgentsApp(App):
                                 "no servers were loaded."
                             )
                         else:
+                            if restart_result.mcp_status == "fresh":
+                                report += (
+                                    "\nMCP configuration re-read (including .mcp.json)."
+                                )
                             report += "\n" + _format_mcp_server_changes(
                                 old_mcp_server_info,
                                 restart_result.mcp_server_info,
@@ -18808,6 +19482,7 @@ class DeepAgentsApp(App):
                 config=config,
                 context=self._offload_context(self._lc_thread_id),
                 fulfill_hook=self._hooks.fulfill_interrupt,
+                offload_trigger="idle" if automatic else "manual",
             )
             await self._sync_session_cost_from_checkpoint()
 
@@ -19057,25 +19732,32 @@ class DeepAgentsApp(App):
         )
 
     async def _auto_update_plugins(self) -> None:
-        """Update plugins on disk and notify when `/reload` can apply them."""
-        from deepagents_code.plugins.discovery import auto_update_plugins
+        """Update opted-in plugins and announce updates found for the rest."""
+        from deepagents_code.plugins.discovery import (
+            available_updates_message,
+            check_plugin_updates,
+        )
 
         try:
-            updated = await asyncio.to_thread(auto_update_plugins)
+            result = await asyncio.to_thread(check_plugin_updates)
         except Exception:
-            logger.exception("Plugin auto-update failed")
+            logger.exception("Plugin update check failed")
             return
-        if not updated:
-            return
-
-        names = [plugin_id.rsplit("@", 1)[0] for plugin_id in updated]
-        noun = "Plugin" if len(names) == 1 else "Plugins"
-        display = f"{len(names)} plugins" if names[2:] else " and ".join(names)
-        self.notify(
-            f"{noun} updated: {display}. Run /reload to apply.",
-            timeout=10,
-            markup=False,
-        )
+        if result.updated:
+            names = [update.plugin_id.rsplit("@", 1)[0] for update in result.updated]
+            noun = "Plugin" if len(names) == 1 else "Plugins"
+            display = f"{len(names)} plugins" if names[2:] else " and ".join(names)
+            self.notify(
+                f"{noun} updated: {display}. Run /reload to apply.",
+                timeout=10,
+                markup=False,
+            )
+        if result.newly_available:
+            self.notify(
+                available_updates_message(result.newly_available),
+                timeout=10,
+                markup=False,
+            )
 
     async def _handle_user_message(self, message: str) -> None:
         """Handle a user message to send to the agent.
@@ -19287,11 +19969,13 @@ class DeepAgentsApp(App):
             cwd=self._cwd,
             branch=self._status_bar.branch if self._status_bar else "",
         )
+        self._agent_status.set_title(self._thread_name)
 
     def _on_terminal_resume(self, _app: App) -> None:
-        """Reclaim the tab title from programs that ran while suspended."""
+        """Reclaim the tab title and status from programs that ran meanwhile."""
         self._terminal_title.invalidate()
         self._update_terminal_title()
+        self._agent_status.refresh()
 
     async def _load_thread_name(self) -> None:
         """Restore a name without letting an old read replace the active name."""
@@ -19603,12 +20287,18 @@ class DeepAgentsApp(App):
         self.push_screen(ThreadNameScreen(name), apply_name)
 
     async def on_unmount(self) -> None:
-        """Cancel pending thread-naming tasks and restore the terminal title."""
+        """Allow bounded background cleanup and restore the terminal title."""
         tasks = list(self._thread_name_tasks.values())
         for task in tasks:
             task.cancel()
         self._terminal_title.restore()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        self._agent_status.close()
+        cleanup = asyncio.gather(
+            *tasks,
+            *(worker.wait() for worker in self.workers),
+            return_exceptions=True,
+        )
+        await asyncio.wait({cleanup}, timeout=_GRACEFUL_EXIT_WAIT_SECONDS)
 
     def _effective_model_spec(self) -> str | None:
         """Return the `provider:model` spec in effect for the next invocation.
@@ -20018,6 +20708,7 @@ class DeepAgentsApp(App):
 
         from deepagents_code.config import runtime_state
         from deepagents_code.hooks.client_lifecycle import ClientHookStopError
+        from deepagents_code.program_status import TurnOutcome
         from deepagents_code.resume_state import RUBRIC_RESULT_VALUES
         from deepagents_code.tui.textual_adapter import (
             RubricEvaluationEnd,
@@ -20231,13 +20922,15 @@ class DeepAgentsApp(App):
                     title_thread_id, title_model_spec, model_params=title_model_params
                 )
             # Close the final step's group once the turn ends with no trailing
-            # assistant text to trigger the boundary path. Grouping is cosmetic,
-            # so a failure here must not abort the turn — but log it, since
+            # assistant text to trigger the boundary path, then compact the
+            # turn's settled groups into lazy rows. Grouping is cosmetic, so a
+            # failure here must not abort the turn — but log it, since
             # `_mount_tool_group_summary` already handles its own mount errors and
             # anything reaching this point is unexpected.
             try:
                 self._close_active_tool_group()
                 await self._regroup_completed_tools()
+                await self._compact_finished_tool_groups()
             except Exception:
                 logger.exception("Failed to close/regroup tool group at turn end")
             task_succeeded = True
@@ -20253,6 +20946,9 @@ class DeepAgentsApp(App):
                 # would blame the model or the backend for a bug in this file —
                 # and run credential-mismatch detection that cannot apply.
                 logger.exception("Agent turn setup failed before streaming began")
+                self._agent_status.set_outcome(
+                    TurnOutcome.ERROR, "Internal error preparing this turn"
+                )
                 with suppress(Exception):
                     await self._mount_message(
                         ErrorMessage(
@@ -20271,6 +20967,7 @@ class DeepAgentsApp(App):
                 # The formatter itself must never mask the original error.
                 logger.exception("format_agent_exception failed")
                 error_text = f"Agent error: {e!r}"
+            self._agent_status.set_outcome(TurnOutcome.ERROR, error_text)
             # Ensure any in-flight tool calls don't remain stuck in "Running..."
             # when streaming aborts before tool results arrive.
             if self._ui_adapter:
@@ -20349,6 +21046,9 @@ class DeepAgentsApp(App):
                 self._inflight_turn_stats = None
                 self._inflight_thread_id = None
                 self._refresh_cache_display()
+                # Merged counts can newly make the total partial; an
+                # interrupted turn never reaches the checkpoint read below.
+                self._refresh_session_cost_display()
             # Settle the display on the committed total. Only a completed turn
             # is read back: `durability="exit"` may drop an aborted turn's
             # writes, and the streamed totals already seen are closer to what
@@ -20489,7 +21189,10 @@ class DeepAgentsApp(App):
         """
         self._agent_quiescent.clear()
         self._agent_reconciling = True
-        self._set_agent_running(False)
+        # Report the stop in `finally` below, and only if no queued message or
+        # goal continuation started a new turn: reporting it here would flash
+        # `done` between back-to-back turns.
+        self._set_agent_running(False, report_status=False)
         self._agent_worker = None
         # Tie the flag's lifetime to the worker's: left `True` across turns it
         # would disable `_recover_unstarted_agent_worker` for every later turn.
@@ -20620,6 +21323,8 @@ class DeepAgentsApp(App):
             # `_goal_state_lock` — would never be woken and would deadlock.
             if not self._agent_running and not self._agent_reconciling:
                 self._agent_quiescent.set()
+            if not self._agent_running:
+                self._agent_status.set_working(False)
             # Scheduled after goal reconciliation so the refreshed rows include
             # every checkpoint this turn produced.
             self._schedule_thread_cache_refresh()
@@ -20957,6 +21662,9 @@ class DeepAgentsApp(App):
                     payload,
                     session_cost_usd=cost["total"],
                     session_cost_breakdown=cost["breakdown"],
+                    session_side_cost_usd=remote.get_cached_side_cost(
+                        {"configurable": {"thread_id": thread_id}}
+                    ),
                 )
         messages = state_values.get("messages", [])
 
@@ -21315,6 +22023,7 @@ class DeepAgentsApp(App):
                 payload.session_cost_usd,
                 has_restored_model_usage=payload.has_model_usage,
                 breakdown=payload.session_cost_breakdown,
+                side_cost_usd=payload.session_side_cost_usd,
             )
             if payload.cache_state is not None:
                 # Raw values on purpose: `_sync_cache_state_from_state` is the
@@ -21818,9 +22527,11 @@ class DeepAgentsApp(App):
         # bottom-anchored transcript on every tool call.
         with self.batch_update():
             if not (is_groupable_tool or is_groupable_diff):
+                closing = self._active_tool_group
                 self._close_active_tool_group()
                 if not isinstance(widget, UserMessage):
                     await self._regroup_completed_tools()
+                    await self._compact_finished_tool_groups_unlocked(skip=closing)
             elif is_groupable_tool and (
                 self._active_tool_group is None
                 or not self._active_tool_group.is_attached
@@ -21978,49 +22689,63 @@ class DeepAgentsApp(App):
             except NoMatches:
                 return 0
 
-        pruned_ids: list[str] = []
-        for data in to_prune:
+        pruned_ids, doomed = self._collect_pruned_rows(
+            messages_container, to_prune, direction
+        )
+        if not below:
+            doomed.extend(_orphaned_tool_group_summaries(messages_container, doomed))
+        # One removal and one spacer update inside a single batch: removing rows
+        # one at a time ran a full transcript relayout between rows, and the
+        # spacer must absorb the removed height in the same frame so the
+        # viewport does not jump.
+        with self.batch_update():
+            await messages_container.remove_children(doomed)
             if generation != self._transcript_generation:
                 return 0
-            footer_id = _message_timestamp_footer_id(data.id)
+            if below:
+                self._message_store.mark_pruned_below(pruned_ids)
+            else:
+                self._message_store.mark_pruned(pruned_ids)
+            self._sync_transcript_spacers(messages_container)
+        return len(pruned_ids)
+
+    @staticmethod
+    def _collect_pruned_rows(
+        messages_container: Container,
+        to_prune: list[MessageData],
+        direction: Literal["above", "below"],
+    ) -> tuple[list[str], list[Widget]]:
+        """Collect the mounted rows and footers for a prune batch.
+
+        Lazy tool-group summaries snapshot their detail state first, so
+        rehydration restores what the user had expanded.
+
+        Returns:
+            The pruned message IDs and the widgets to remove.
+        """
+        pruned_ids: list[str] = []
+        doomed: list[Widget] = []
+        for data in to_prune:
+            pruned_ids.append(data.id)
+            with suppress(NoMatches):
+                doomed.append(
+                    messages_container.get_child_by_id(
+                        _message_timestamp_footer_id(data.id)
+                    )
+                )
             try:
-                widget = messages_container.query_one(f"#{data.id}")
+                widget = messages_container.get_child_by_id(data.id)
             except NoMatches:
                 logger.warning(
                     "Widget %s missing during %s pruning; reconciling store window",
                     data.id,
                     direction,
                 )
-                widget = None
+                continue
             if isinstance(widget, LazyToolGroupSummary):
                 widget._snapshot_detail_state()
-            with suppress(NoMatches):
-                footer = messages_container.query_one(f"#{footer_id}")
-                await footer.remove()
-            if generation != self._transcript_generation:
-                return 0
-            if widget is not None:
-                await widget.remove()
-                if generation != self._transcript_generation:
-                    return 0
-            pruned_ids.append(data.id)
-
-        if below:
-            self._message_store.mark_pruned_below(pruned_ids)
-        else:
-            self._message_store.mark_pruned(pruned_ids)
-        self._sync_transcript_spacers(messages_container)
-        if not below:
-            for summary in list(self.query(ToolGroupSummary)):
-                if not summary.has_attached_members:
-                    try:
-                        await summary.remove()
-                    except Exception:
-                        logger.debug(
-                            "Failed to remove orphaned tool group summary",
-                            exc_info=True,
-                        )
-        return len(pruned_ids)
+            doomed.append(widget)
+        return pruned_ids, doomed
 
     def _reveal_pending_tool_calls(self) -> None:
         """Surface grouped tool calls before asking for approval."""
@@ -22060,11 +22785,16 @@ class DeepAgentsApp(App):
         skipped, so it is safe to call on every stream boundary and on
         hydration. A run is only collapsed once every tool in it succeeded;
         a run containing an error/rejection/pending tool is left expanded.
+
+        Re-measures every tool and diff row afterward. Folding hides rows and
+        mounts a summary line in front of the run, and closing a live group can
+        reveal a failed tool, so heights measured at mount time go stale.
         """
         try:
             messages = self.query_one("#messages", Container)
         except NoMatches:
             return
+        tool_rows: list[str] = []
 
         run_tools: list[ToolCallMessage] = []
         run_collapsible: list[Widget] = []
@@ -22108,6 +22838,8 @@ class DeepAgentsApp(App):
                     ):
                         run_accessories.setdefault(owner, []).append(child)
                     continue
+                if isinstance(child, ToolCallMessage | DiffMessage) and child.id:
+                    tool_rows.append(child.id)
                 if isinstance(child, ToolCallMessage):
                     groupable = (
                         child.tool_name not in _TOOL_GROUP_EXCLUSIONS
@@ -22143,6 +22875,7 @@ class DeepAgentsApp(App):
                 # Assistant text, notices, an existing summary, etc. end the run.
                 await flush()
             await flush()
+        self._schedule_message_height_measurements(tool_rows)
 
     @staticmethod
     async def _mount_tool_group_summary(
@@ -22183,6 +22916,126 @@ class DeepAgentsApp(App):
             if summary.is_attached:
                 summary.remove()
             summary._release_all_collapsible()
+
+    async def _compact_finished_tool_groups(self) -> None:
+        """Compact settled tool groups while transcript mutation is serialized."""
+        async with self._transcript_mutation_lock:
+            await self._compact_finished_tool_groups_unlocked()
+
+    async def _compact_finished_tool_groups_unlocked(
+        self, *, skip: ToolGroupSummary | None = None
+    ) -> None:
+        """Replace settled tool-group runs with lazy `TOOL_GROUP` rows.
+
+        A `ToolGroupSummary` keeps every folded tool row, its footer, and its
+        output mounted but hidden. A resumed thread stores the same run as one
+        `TOOL_GROUP` row, and its `LazyToolGroupSummary` builds the detail
+        widgets only on expand. This gives a live run that form once it settles.
+
+        Compaction is an optimization: a group that fails a check stays as is.
+
+        Args:
+            skip: The group that this step boundary closed. A diff for one of
+                its tools can still arrive in the same step, so it waits for the
+                next boundary or the end of the turn.
+        """
+        try:
+            messages = self.query_one("#messages", Container)
+        except NoMatches:
+            return
+        generation = self._transcript_generation
+        groups = [
+            group
+            for group in messages.query_children(ToolGroupSummary)
+            if group is not skip
+            and group is not self._active_tool_group
+            and group._finalized
+            and group._tools
+        ]
+        for group in groups:
+            if generation != self._transcript_generation:
+                return
+            try:
+                await self._compact_tool_group(messages, group)
+            except Exception:
+                logger.warning("Failed to compact a tool group", exc_info=True)
+
+    def _compactable_tool_group_members(
+        self, group: ToolGroupSummary
+    ) -> list[tuple[Widget, MessageData]] | None:
+        """Return a group's folded rows when all of them can become stored data.
+
+        Returns:
+            Each folded widget with its store row, in store order, or `None`
+                when a tool is not a settled success or a row is not stored.
+        """
+        live = (
+            list(self._ui_adapter._current_tool_messages.values())
+            if self._ui_adapter is not None
+            else []
+        )
+        tools = [w for w in group._collapsible if isinstance(w, ToolCallMessage)]
+        if not tools or any(
+            not tool.is_success or tool.has_display_caveat or tool in live
+            for tool in tools
+        ):
+            return None
+        members = [
+            (widget, self._message_store.get_message(widget.id or ""))
+            for widget in group._collapsible
+        ]
+        if any(data is None for _widget, data in members):
+            return None
+        return [(widget, data) for widget, data in members if data is not None]
+
+    async def _compact_tool_group(
+        self, messages: Container, group: ToolGroupSummary
+    ) -> None:
+        """Replace one settled tool group with a lazy `TOOL_GROUP` row.
+
+        A run that is partly archived changes in the store only. Its mounted
+        rows leave the DOM, and the new row stays outside the visible window.
+        """
+        members = self._compactable_tool_group_members(group)
+        if members is None:
+            return
+        for widget, _data in members:
+            if isinstance(widget, ToolCallMessage):
+                # Store what the user toggled, such as expanded output.
+                self._sync_tool_message_state(widget)
+        rows = [data for _widget, data in members]
+        row = MessageData(
+            type=MessageType.TOOL_GROUP,
+            content="",
+            timestamp=rows[0].timestamp,
+            tool_group_messages=rows,
+            tool_group_expanded=not group._collapsed,
+        )
+        index = self._message_store.replace_run([data.id for data in rows], row)
+        if index is None:
+            return
+        start, end = self._message_store.get_visible_range()
+        doomed = self._tool_group_widgets(messages, group, rows)
+        with self.batch_update():
+            if start <= index < end:
+                widget, _data, footer = self._build_hydration_entry(row)
+                nodes = (widget,) if footer is None else (widget, footer)
+                await messages.mount(*nodes, before=group)
+            await messages.remove_children(doomed)
+            self._sync_transcript_spacers(messages)
+        self._schedule_message_height_measurements([row.id])
+
+    @staticmethod
+    def _tool_group_widgets(
+        messages: Container, group: ToolGroupSummary, rows: list[MessageData]
+    ) -> list[Widget]:
+        """Return a group's summary plus the mounted rows and footers it folds."""
+        widgets: list[Widget] = [group]
+        for data in rows:
+            for widget_id in (data.id, _message_timestamp_footer_id(data.id)):
+                with suppress(NoMatches):
+                    widgets.append(messages.get_child_by_id(widget_id))
+        return widgets
 
     def _on_user_visible_output_started(self) -> None:
         """Record that the current turn has rendered model text or a tool call.
@@ -22332,6 +23185,7 @@ class DeepAgentsApp(App):
     async def _clear_messages_unlocked(self) -> None:
         """Clear the messages area and message store."""
         self._transcript_generation += 1
+        self._agent_status.start_new_conversation()
         # Drop buffered `!` shell output so it never leaks across a thread
         # reset, switch, or resume.
         self._pending_shell_messages.clear()
@@ -23324,6 +24178,7 @@ class DeepAgentsApp(App):
         for task in self._thread_name_tasks.values():
             task.cancel()
         self._terminal_title.restore()
+        self._agent_status.close()
         if self._external_event_source_task is not None:
             self._external_event_source_task.cancel()
         # Cancellation alone is not enough: the task's `finally` block runs
@@ -23368,6 +24223,7 @@ class DeepAgentsApp(App):
             )
         restore_iterm_cursor_guide()
         self._exiting = True
+        self._cancel_launch_status_watch()
         modal_command_tasks = self._cancel_modal_command_tasks()
 
         # Defer super().exit() so teardown can overlap independent slow phases
@@ -23956,7 +24812,15 @@ class DeepAgentsApp(App):
             )
             return
 
-        # Gate the first Auto switch on the education confirmation.
+        if target is ApprovalMode.AUTO and not await self._validate_auto_classifier():
+            target = next_approval_mode(
+                self._approval_mode,
+                auto_eligible=False,
+                yolo_switcher_enabled=yolo_switcher_enabled,
+            )
+            if target is None:
+                return
+
         if target is ApprovalMode.AUTO and not has_auto_mode_notice():
             self._prompt_auto_mode_confirmation()
             return
@@ -23984,6 +24848,9 @@ class DeepAgentsApp(App):
             `True` when local UI state was updated to `target`.
         """
         from deepagents_code.approval_mode import ApprovalMode
+
+        if target is ApprovalMode.AUTO and not await self._validate_auto_classifier():
+            return False
 
         # With no usable agent/session pair there is no running graph to update.
         # Stage the selection locally; `execute_task_textual` persists it before
@@ -24041,6 +24908,32 @@ class DeepAgentsApp(App):
             ApprovalMode.YOLO,
         }:
             await self._auto_accept_pending_goal_rubric()
+        return True
+
+    async def _validate_auto_classifier(self) -> bool:
+        """Return whether Auto's reviewer can be resolved."""
+        spec = self._auto_classifier_review_model_spec()
+        if spec is None:
+            return True
+        try:
+            if self._remote_agent() is not None:
+                await self._resolve_auxiliary_model(spec)
+            else:
+                from deepagents_code.config import create_model
+
+                await asyncio.to_thread(
+                    create_model, spec, bind_preserved_thinking=False
+                )
+        except Exception as exc:
+            logger.warning(
+                "Auto classifier resolution failed for %s", spec, exc_info=True
+            )
+            self._warn_live_approval_mode_unavailable(
+                f"Auto is unavailable: {exc}. Approval mode unchanged. "
+                "Use /auth to configure credentials or /auto model "
+                "to choose a reviewer."
+            )
+            return False
         return True
 
     def _auto_classifier_display_spec(self) -> str | None:
@@ -24445,7 +25338,8 @@ class DeepAgentsApp(App):
 
         # Gate the first Auto switch on the education confirmation.
         if target is ApprovalMode.AUTO and not has_auto_mode_notice():
-            self._prompt_auto_mode_confirmation()
+            if await self._validate_auto_classifier():
+                self._prompt_auto_mode_confirmation()
             return
 
         if target is ApprovalMode.YOLO:
@@ -25669,13 +26563,18 @@ class DeepAgentsApp(App):
             return True
 
         env_var = status.env_var or get_credential_env_var(provider)
-        result = await self._push_screen_wait(
-            AuthPromptScreen(
-                provider,
-                env_var,
-                reason=f"Required to use {model_spec}",
+        from deepagents_code.program_status import BlockedKind
+
+        with self._agent_status.blocked(
+            BlockedKind.AUTH, f"API key required to use {model_spec}"
+        ):
+            result = await self._push_screen_wait(
+                AuthPromptScreen(
+                    provider,
+                    env_var,
+                    reason=f"Required to use {model_spec}",
+                )
             )
-        )
         return result is AuthResult.SAVED
 
     def _register_custom_themes(self) -> None:
@@ -25995,6 +26894,7 @@ class DeepAgentsApp(App):
                 ModelConfigError,
                 NoAllowedModelCredentialsError,
                 NoCredentialsConfiguredError,
+                NoModelConfiguredError,
             )
 
             try:
@@ -26005,7 +26905,7 @@ class DeepAgentsApp(App):
                 # actionable, and silence after closing `/auth` reads as a hang.
                 await self._mount_message(ErrorMessage(str(exc)))
                 return False
-            except NoCredentialsConfiguredError:
+            except NoCredentialsConfiguredError, NoModelConfiguredError:
                 # No usable default to fall back to — nothing to retry.
                 return False
             except ModelConfigError as exc:
@@ -26302,6 +27202,7 @@ class DeepAgentsApp(App):
                 self._connecting = True
                 self._reconnecting = True
                 self._agent = None
+                self._cancel_launch_status_watch()
                 self._sync_status_connection()
 
                 if self._chat_input:
@@ -26435,6 +27336,13 @@ class DeepAgentsApp(App):
                     **{f"{SERVER_ENV_PREFIX}ASSISTANT_ID": agent_name},
                 )
                 await self._restart_server_process(server_proc)
+                # Confirm the replacement the same way `/reload` does before
+                # committing the swap, so a server that never resolves its
+                # model rolls back here instead of reporting success.
+                if await asyncio.to_thread(self._graph_readiness_required):
+                    await server_proc.wait_for_graph_ready("agent")
+                else:
+                    await server_proc.wait_for_model_ready()
                 # `ServerProcess.restart()` may rebind to a different port
                 # if the original is still in TIME_WAIT, so rebuild the
                 # client against the current URL rather than reusing it.
@@ -26491,6 +27399,14 @@ class DeepAgentsApp(App):
             # cosmetic — the new server is healthy.
             self._connecting = False
             self._reconnecting = False
+            # The new server discovers MCP and builds its runtime on its own;
+            # follow it so the MCP list refreshes and late failures surface.
+            self._reset_mcp_loading(loading=self._mcp_preload_kwargs is not None)
+            if self._mcp_loading:
+                # The previous agent's list does not describe the new server.
+                self._mcp_server_info = None
+            self._start_launch_status_watch(self._agent)
+            self._refresh_mcp_client_state()
             try:
                 banner = self.query_one("#welcome-banner", WelcomeBanner)
                 banner.set_connected(self._mcp_tool_count)
@@ -26837,24 +27753,31 @@ class DeepAgentsApp(App):
         self._open_debug_console()
 
     def action_open_cost_breakdown(self) -> None:
-        """Open the session cost breakdown from the footer."""
+        """Open the session cost breakdown from the footer or `/cost`."""
+        from deepagents_code.tui.modals.cost_breakdown import open_cost_breakdown
+
+        open_cost_breakdown(self, self._format_cost_modal)
+
+    def _format_cost_modal(self) -> str:
+        """Build the modal content.
+
+        Returns:
+            Available token details and the escaped cost explanation.
+        """
         from deepagents_code.tui.modals.cost_breakdown import (
             format_cost_breakdown_table,
-            open_cost_breakdown,
         )
 
-        open_cost_breakdown(
-            self,
-            lambda: format_cost_breakdown_table(
-                self._session_cost_usd, self._session_cost_breakdown
-            ),
+        table = format_cost_breakdown_table(
+            self._session_cost_usd, self._session_cost_breakdown
         )
+        summary = "  \n".join(
+            _escape_markdown(line) for line in self._format_cost_summary().splitlines()
+        )
+        return f"{table}\n\n{summary}" if table else summary
 
     def _open_debug_console(self) -> None:
         """Push the read-only Debug Console modal."""
-        from deepagents_code.tui.modals.cost_breakdown import (
-            format_cost_breakdown_table,
-        )
         from deepagents_code.tui.widgets.debug_console import DebugConsoleScreen
 
         def handle_result(_: None) -> None:
@@ -26871,9 +27794,7 @@ class DeepAgentsApp(App):
                 # counts, tokens, and other in-memory fields stay current while
                 # the modal is open. The builder is intentionally I/O-free.
                 snapshot_provider=self._build_debug_snapshot,
-                cost_breakdown_provider=lambda: format_cost_breakdown_table(
-                    self._session_cost_usd, self._session_cost_breakdown
-                ),
+                cost_breakdown_provider=self._format_cost_modal,
                 mcp_servers_provider=lambda: self._mcp_server_info or [],
                 cleared_upto=self._debug_console_cleared_upto,
                 on_clear=persist_clear,
@@ -27623,9 +28544,7 @@ class DeepAgentsApp(App):
                         return
                     self._notice_registry.remove(entry.key)
                     if deferred:
-                        logger.info(
-                            "Deferred the Python migration for v%s", payload.latest
-                        )
+                        logger.info("Deferred the update to v%s", payload.latest)
                         screen.mark_warning("Update deferred. See details.")
                         return
                     logger.warning(
@@ -28125,7 +29044,7 @@ class DeepAgentsApp(App):
 
         screen = PluginManagerScreen(
             mcp_server_info=self._mcp_server_info or [],
-            mcp_connecting=self._connecting,
+            mcp_connecting=self._connecting or self._mcp_loading,
             loaded_plugin_ids=self._session_plugin_ids,
             on_auto_update_enabled=(
                 self._start_plugin_auto_update
@@ -28316,7 +29235,10 @@ class DeepAgentsApp(App):
 
         screen = MCPViewerScreen(
             server_info=self._mcp_server_info or [],
-            connecting=self._connecting,
+            connecting=self._connecting or self._mcp_loading,
+            unavailable=(
+                None if self._mcp_server_info else self._mcp_status_unavailable
+            ),
             pending_reconnect=self._pending_mcp_reconnect,
             on_toggle_disable=self._toggle_mcp_server_disabled,
             on_close=self._replace_mcp_viewer_with_disable_reconnect_prompt,
@@ -28722,6 +29644,8 @@ class DeepAgentsApp(App):
         """
         from deepagents_code.mcp_tools import MCPServerInfo
 
+        if self._mcp_loading:
+            self._mcp_logins_during_loading.add(server_name)
         info = self._mcp_server_info
         if not info:
             return
@@ -28979,12 +29903,17 @@ class DeepAgentsApp(App):
         await asyncio.sleep(0)
 
         login_error: Exception | None = None
+        from deepagents_code.program_status import BlockedKind
+
         try:
-            await mcp_login(
-                server_name=server_name,
-                server_config=selection.server_config,
-                ui=screen,
-            )
+            with self._agent_status.blocked(
+                BlockedKind.AUTH, f"Sign in to MCP server {server_name}"
+            ):
+                await mcp_login(
+                    server_name=server_name,
+                    server_config=selection.server_config,
+                    ui=screen,
+                )
         except MCPLoginCancelledError:
             screen.finish(success=False, message="Login cancelled.")
             await asyncio.wait_for(outcome_future, timeout=5.0)
@@ -29010,7 +29939,7 @@ class DeepAgentsApp(App):
             # exception — its `args`/repr may include an `OAuthToken` from
             # the MCP SDK. `format_login_failure` unwraps `ExceptionGroup`
             # roots and degrades to a class-name chain for unknown types.
-            summary = format_login_failure(login_error)
+            summary = format_login_failure(login_error, include_login_hint=True)
             logger.warning("MCP login for %r failed: %s", server_name, summary)
             screen.finish(success=False, message=f"Login failed: {summary}")
             await asyncio.wait_for(outcome_future, timeout=5.0)
@@ -30126,6 +31055,111 @@ class DeepAgentsApp(App):
         else:
             await asyncio.wait_for(restart, timeout=timeout)
 
+    def _graph_readiness_required(self) -> bool:
+        """Return whether a restart must wait for the full agent graph.
+
+        Returns:
+            `True` when headless, sandboxed, or extension candidates need it.
+        """
+        from deepagents_code.client.launch.server_manager import (
+            graph_readiness_required,
+        )
+        from deepagents_code.project_utils import ProjectContext
+
+        kwargs = self._server_kwargs or {}
+        try:
+            project_context: ProjectContext | None = ProjectContext.from_user_cwd(
+                Path(self._cwd)
+            )
+        except OSError, RuntimeError:
+            project_context = None
+        return graph_readiness_required(
+            interactive=bool(kwargs.get("interactive", True)),
+            sandbox_type=kwargs.get("sandbox_type"),
+            project_context=project_context,
+            trust_project_extensions=bool(kwargs.get("trust_project_extensions")),
+            extension_paths=tuple(kwargs.get("extension_paths") or ()),
+        )
+
+    @staticmethod
+    async def _await_launch_runtime(agent: Any) -> LaunchStatusSnapshot:  # noqa: ANN401
+        """Wait until the server finishes MCP discovery and its runtime build.
+
+        Args:
+            agent: Remote agent for the freshly started server.
+
+        Returns:
+            The first snapshot whose MCP discovery and runtime build are final.
+
+        Raises:
+            RuntimeError: If the status ends without a final snapshot.
+        """
+        snapshot: LaunchStatusSnapshot | None = None
+        async for snapshot in _poll_launch_status(agent):  # noqa: B007  # keep last
+            pass
+        if snapshot is None:
+            msg = "The restarted server reported no launch status"
+            raise RuntimeError(msg)
+        return snapshot
+
+    @staticmethod
+    def _respawn_runtime_failure(
+        snapshot: LaunchStatusSnapshot | None,
+        status_error: str | None,
+        *,
+        waited_for_graph: bool,
+    ) -> str | None:
+        """Explain why a restarted server is not usable, if it is not.
+
+        Args:
+            snapshot: Final launch status, or `None` when it could not be read.
+            status_error: Why the status could not be read.
+            waited_for_graph: Whether readiness already confirmed the graph.
+
+        Returns:
+            A user-facing failure, or `None` when the agent is usable.
+        """
+        if snapshot is not None and snapshot.runtime_state == "failed":
+            return snapshot.runtime_error or "The agent failed to finish starting."
+        if snapshot is None and not waited_for_graph:
+            # Only the model was confirmed; without the status, nothing proves
+            # the agent finished building.
+            return (
+                "Could not confirm the restarted agent finished starting "
+                f"({status_error or 'status unavailable'})."
+            )
+        return None
+
+    def _respawn_mcp_result(
+        self,
+        snapshot: LaunchStatusSnapshot | None,
+        status_error: str | None,
+        *,
+        mcp_failure_log: str,
+        mcp_failure_toast: str,
+    ) -> tuple[list[MCPServerInfo] | None, _McpRefreshStatus, str | None]:
+        """Turn a restarted server's status into the `/reload` MCP result.
+
+        Returns:
+            `(mcp_server_info, mcp_status, mcp_error)` for `_ServerRespawnResult`.
+        """
+        if self._mcp_preload_kwargs is None:
+            # MCP is off for this session (`--no-mcp`). Confirmed against the
+            # session's own flag rather than trusting absent kwargs as a proxy:
+            # `disabled` makes `/reload` emit an unconditional all-clear.
+            disabled = bool((self._server_kwargs or {}).get("no_mcp"))
+            return None, "disabled" if disabled else "unavailable", None
+        if snapshot is not None and snapshot.mcp_state in {"settled", "disabled"}:
+            return list(snapshot.servers or []), "fresh", None
+        error = status_error or (
+            f"RuntimeError: {snapshot.mcp_error or 'MCP discovery failed'}"
+            if snapshot is not None
+            else "MCP status unavailable"
+        )
+        logger.error("%s: %s", mcp_failure_log, error)
+        self.notify(f"{mcp_failure_toast} ({error})", severity="warning", markup=False)
+        return None, "unavailable", error
+
     async def _respawn_server(
         self,
         *,
@@ -30144,9 +31178,9 @@ class DeepAgentsApp(App):
         Args:
             log_message: Error log written when `server_proc.restart()`
                 raises or times out.
-            mcp_failure_log: Error log written when post-restart MCP
-                metadata preload raises.
-            mcp_failure_toast: User-facing toast shown when MCP preload
+            mcp_failure_log: Error log written when reading the restarted
+                server's MCP status fails.
+            mcp_failure_toast: User-facing toast shown when that read
                 fails. Restart still succeeds; the agent comes up with
                 `mcp_info=None`.
             restart_timeout: Seconds to wait for the subprocess restart
@@ -30165,7 +31199,9 @@ class DeepAgentsApp(App):
             self._connecting = True
             self._reconnecting = True
             self._agent = None
+            self._cancel_launch_status_watch()
             self._sync_status_connection()
+            waited_for_graph = False
 
             try:
                 await self._rotate_thread_ownership(restart_timeout=restart_timeout)
@@ -30173,13 +31209,19 @@ class DeepAgentsApp(App):
                     server_proc,
                     timeout=restart_timeout,
                 )
-                # `langgraph dev` lazily builds the agent graph. Wait for that
-                # build before reporting a completed restart so graph-bound
-                # extensions are registered and `/extensions` is accurate.
-                await server_proc.wait_for_graph_ready(
-                    "agent",
-                    timeout=restart_timeout,
+                # Wait for the full graph only when graph-bound extensions or a
+                # sandbox need it, so `/extensions` is accurate; otherwise the
+                # resolved model is enough and MCP status is read below.
+                waited_for_graph = await asyncio.to_thread(
+                    self._graph_readiness_required
                 )
+                if waited_for_graph:
+                    await server_proc.wait_for_graph_ready(
+                        "agent",
+                        timeout=restart_timeout,
+                    )
+                else:
+                    await server_proc.wait_for_model_ready(timeout=restart_timeout)
             # `asyncio.CancelledError` is intentionally NOT caught here (it is a
             # `BaseException`): `_restart_server_process` raises it only when app
             # teardown has begun or a terminal `stop()` bumped the server's stop
@@ -30195,51 +31237,40 @@ class DeepAgentsApp(App):
                 return _ServerRespawnResult(restarted=False)
 
             from deepagents_code.client.remote_client import RemoteAgent as _RemoteAgent
-            from deepagents_code.main import _preload_session_mcp_server_info
-
-            mcp_info = None
-            mcp_error: str | None = None
-            mcp_status: _McpRefreshStatus = "unavailable"
-            if self._mcp_preload_kwargs is None:
-                # MCP is off for this session (`--no-mcp`). Splatting `None`
-                # would raise `TypeError` into the handler below, logging a
-                # traceback and toasting an MCP failure for a session that
-                # never asked for MCP.
-                #
-                # Confirmed against the session's own flag rather than trusting
-                # absent kwargs as a proxy for it: `disabled` makes `/reload`
-                # emit an unconditional all-clear, so a session that somehow has
-                # MCP live but no preload kwargs must degrade to the pessimistic
-                # value instead of fabricating a clean bill of health.
-                mcp_status = (
-                    "disabled" if self._server_kwargs.get("no_mcp") else "unavailable"
-                )
-            else:
-                try:
-                    mcp_info = await _preload_session_mcp_server_info(
-                        **self._mcp_preload_kwargs,
-                    )
-                except Exception as exc:
-                    logger.exception(mcp_failure_log)
-                    mcp_error = f"{type(exc).__name__}: {exc}"
-                    self.notify(
-                        f"{mcp_failure_toast} ({mcp_error})",
-                        severity="warning",
-                        markup=False,
-                    )
-                else:
-                    # Keyed off the returned value, not merely off not raising:
-                    # the preload is typed `list[...] | None` and returns `None`
-                    # when its own `no_mcp` is set, which would otherwise pair
-                    # `fresh` with `None` and violate the contract the callers
-                    # rely on. Degrades to the pessimistic value, which reports
-                    # an indeterminate refresh rather than an all-clear.
-                    mcp_status = "fresh" if mcp_info is not None else "unavailable"
 
             def _build_agent(url: str) -> Any:  # noqa: ANN401  # union narrowed elsewhere
                 return self._configure_remote_agent(
                     _RemoteAgent(url=url, graph_name="agent")
                 )
+
+            agent = _build_agent(server_proc.url)
+            snapshot: LaunchStatusSnapshot | None = None
+            status_error: str | None = None
+            try:
+                snapshot = await self._await_launch_runtime(agent)
+            except Exception as exc:  # noqa: BLE001  # reported as an MCP refresh failure
+                logger.warning("Reading the restarted server's status failed: %s", exc)
+                status_error = f"{type(exc).__name__}: {exc}"
+            failure = self._respawn_runtime_failure(
+                snapshot, status_error, waited_for_graph=waited_for_graph
+            )
+            if failure is not None:
+                # The server resolved its model, but the agent either failed to
+                # build or could not be confirmed as built.
+                if snapshot is not None and snapshot.runtime_state == "failed":
+                    failure = await self._startup_error_from_server_log() or failure
+                self._connecting = False
+                self._reconnecting = False
+                self._sync_status_connection()
+                logger.error("%s: %s", log_message, failure)
+                self.post_message(self.ServerStartFailed(error=RuntimeError(failure)))
+                return _ServerRespawnResult(restarted=False)
+            mcp_info, mcp_status, mcp_error = self._respawn_mcp_result(
+                snapshot,
+                status_error,
+                mcp_failure_log=mcp_failure_log,
+                mcp_failure_toast=mcp_failure_toast,
+            )
 
             # A failed refresh must not reach the UI as "zero servers": the
             # `ServerReady` handler recomputes the status-bar counters and the
@@ -30255,7 +31286,7 @@ class DeepAgentsApp(App):
             if mcp_status == "unavailable":
                 ready_mcp_info = self._mcp_server_info
 
-            self._agent = _build_agent(server_proc.url)
+            self._agent = agent
             self.post_message(
                 self.ServerReady(
                     agent=self._agent,
@@ -31020,26 +32051,6 @@ class DeepAgentsApp(App):
             )
         return target
 
-    @staticmethod
-    def _unwrap_cwd_switch_server_result(
-        result: object,
-    ) -> tuple[RemoteAgent, ServerProcess, object | None]:
-        """Return a gathered server-startup result or raise its exception.
-
-        `asyncio.gather(..., return_exceptions=True)` yields the raised object
-        in place of a result. Any `BaseException` (not just `Exception`) is
-        re-raised so a `CancelledError` surfaces as itself instead of being
-        unpacked as a bogus success tuple.
-
-        Returns:
-            The successful `start_server_and_get_agent` result. The third slot
-                (the session manager) is typed `object | None` rather than its source
-                type because this caller discards it.
-        """
-        if isinstance(result, BaseException):
-            raise result
-        return cast("tuple[RemoteAgent, ServerProcess, object | None]", result)
-
     async def _replace_server_after_cwd_switch(
         self, cwd: Path
     ) -> Literal["continue", "abort"]:
@@ -31069,79 +32080,34 @@ class DeepAgentsApp(App):
             start_server_and_get_agent,
         )
         from deepagents_code.client.remote_client import RemoteAgent
-        from deepagents_code.main import _preload_session_mcp_server_info
 
         previous_cwd = Path(self._cwd)
         previous_agent = self._agent
         previous_server = self._server_proc
         previous_mcp_info = self._mcp_server_info
+        previous_watch = self._mcp_loading or self._launch_status_watch_active()
 
         try:
             self._connecting = True
             self._reconnecting = True
             self._agent = None
+            self._cancel_launch_status_watch()
             self._sync_status_connection()
             self._preserve_launch_relative_server_paths(previous_cwd)
             await self._switch_process_cwd(cwd)
 
             self._server_kwargs["cwd"] = self._cwd
             await self._rotate_thread_ownership()
-            coros: list[Any] = [
-                start_server_and_get_agent(**self._server_kwargs)  # ty: ignore[invalid-argument-type]
-            ]
-            if self._mcp_preload_kwargs is not None:
-                coros.append(
-                    _preload_session_mcp_server_info(**self._mcp_preload_kwargs)
-                )
-            results = await asyncio.gather(*coros, return_exceptions=True)
-            if (
-                isinstance(results[0], BaseException)
-                and len(results) > 1
-                and isinstance(results[1], BaseException)
-            ):
-                # The server startup (results[0]) is about to be re-raised below.
-                # Surface the concurrent MCP-preload failure too so it is not
-                # silently dropped as an unretrieved gather result.
-                logger.warning(
-                    "MCP metadata preload also failed during cwd switch",
-                    exc_info=(
-                        type(results[1]),
-                        results[1],
-                        results[1].__traceback__,
-                    ),
-                )
-            server_result = self._unwrap_cwd_switch_server_result(results[0])
-
-            mcp_info: list[Any] | None = None
-            if len(results) > 1:
-                mcp_result = results[1]
-                if isinstance(mcp_result, BaseException):
-                    logger.warning(
-                        "MCP metadata preload after cwd switch failed",
-                        exc_info=(
-                            type(mcp_result),
-                            mcp_result,
-                            mcp_result.__traceback__,
-                        ),
-                    )
-                    self.notify(
-                        "MCP tool metadata could not be refreshed after cwd switch. "
-                        "Use /mcp to check.",
-                        severity="warning",
-                        timeout=8,
-                        markup=False,
-                    )
-                    # Keep the prior tool metadata so the banner does not falsely
-                    # drop to zero tools — the MCP servers themselves are fine.
-                    mcp_info = previous_mcp_info
-                else:
-                    mcp_info = cast("list[Any] | None", mcp_result)
-
-            agent, server_proc, _manager = server_result
+            # The new server discovers MCP once; `ServerReady` starts reading
+            # its progress instead of discovering again here.
+            agent, server_proc, _manager = await start_server_and_get_agent(
+                **self._server_kwargs  # ty: ignore[invalid-argument-type]
+            )
             event = self.ServerReady(
                 agent=agent,
                 server_proc=server_proc,
-                mcp_server_info=mcp_info,
+                mcp_server_info=None,
+                mcp_pending=True,
             )
         except BaseException as exc:
             logger.exception("Failed to restart server after cwd switch")
@@ -31174,6 +32140,10 @@ class DeepAgentsApp(App):
             self._mcp_server_info = previous_mcp_info
             self._connecting = False
             self._reconnecting = False
+            if previous_watch and previous_agent is not None:
+                # The previous server may still be discovering MCP servers or
+                # building its runtime; resume following it.
+                self._start_launch_status_watch(previous_agent)
             try:
                 banner = self.query_one("#welcome-banner", WelcomeBanner)
                 banner.set_connected(
@@ -31256,6 +32226,11 @@ class DeepAgentsApp(App):
         previous_server_cwd = (
             self._server_kwargs.get("cwd") if self._server_kwargs is not None else None
         )
+        # Suspend the launch watch first so it cannot settle the previous
+        # workspace's list mid-switch; a failed switch resumes it.
+        previous_watch = self._mcp_loading or self._launch_status_watch_active()
+        previous_mcp_loading = self._mcp_loading
+        self._cancel_launch_status_watch()
         previous_mcp_info = self._mcp_server_info
         config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
         try:
@@ -31273,8 +32248,14 @@ class DeepAgentsApp(App):
                 self._cwd_paths_equal, self._cwd, previous_cwd
             ):
                 await self._switch_process_cwd(previous_cwd)
+            self._mcp_loading = previous_mcp_loading
+            if previous_watch and self._agent is not None:
+                self._start_launch_status_watch(self._agent)
             self._refresh_mcp_client_state()
             raise
+        # The launch status describes the previous workspace; this switch
+        # already returned the destination's MCP list.
+        self._reset_mcp_loading()
         self._mcp_server_info = mcp_server_info
         self._mcp_optimistic_original_server_info.clear()
         self._pending_mcp_login_reconnect = False
@@ -32392,11 +33373,18 @@ class DeepAgentsApp(App):
 
             self._last_model_unchanged = None
             params_suffix = _format_model_params(extra_kwargs)
+            classifier_suffix = (
+                ". Auto-mode classifier model also switched."
+                if self._auto_classifier_display_spec() is None
+                else ""
+            )
             if not persist:
                 # Session-only switch (e.g. adopting a resumed thread's model):
                 # announce but never touch the user's persisted recent/default.
                 await self._mount_message(
-                    AppMessage(f"Switched to {display}{params_suffix}"),
+                    AppMessage(
+                        f"Switched to {display}{params_suffix}{classifier_suffix}"
+                    ),
                 )
             elif not await asyncio.to_thread(save_recent_model, resolved_spec):
                 await self._mount_message(
@@ -32408,7 +33396,9 @@ class DeepAgentsApp(App):
                 )
             else:
                 await self._mount_message(
-                    AppMessage(f"Switched to {display}{params_suffix}"),
+                    AppMessage(
+                        f"Switched to {display}{params_suffix}{classifier_suffix}"
+                    ),
                 )
             if persist:
                 # Best-effort MRU update for the `/model` Recent section.
@@ -32548,6 +33538,7 @@ class DeepAgentsApp(App):
             ModelConfigError,
             NoAllowedModelCredentialsError,
             NoCredentialsConfiguredError,
+            NoModelConfiguredError,
         )
 
         try:
@@ -32558,7 +33549,7 @@ class DeepAgentsApp(App):
             # `/auth` look broken, so name the models that would work.
             await self._mount_message(ErrorMessage(str(exc)))
             return False
-        except NoCredentialsConfiguredError:
+        except NoCredentialsConfiguredError, NoModelConfiguredError:
             return False
         except ModelConfigError as exc:
             await self._mount_message(ErrorMessage(str(exc)))
@@ -32686,6 +33677,7 @@ async def run_textual_app(
     hook_trust: WorkspaceTrust | None = None,
     title: str | None = None,
     sub_title: str | None = None,
+    prespawned_server: PrespawnedServer | None = None,
 ) -> AppResult:
     """Run the Textual application.
 
@@ -32751,6 +33743,10 @@ async def run_textual_app(
             `"Deep Agents"` is used.
         sub_title: Override the Textual `App.sub_title` shown in the optional
             header bar.
+        prespawned_server: A server start already spawned for `server_kwargs`,
+            adopted by the app's startup worker.
+
+            The caller must close it after the app exits.
 
     Returns:
         An `AppResult` with the return code and final thread ID.
@@ -32792,6 +33788,7 @@ async def run_textual_app(
         hook_trust=hook_trust,
         title=title,
         sub_title=sub_title,
+        prespawned_server=prespawned_server,
     )
     stderr_guard: TerminalStderrGuard | None = None
     try:

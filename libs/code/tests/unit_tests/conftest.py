@@ -6,9 +6,19 @@ import asyncio
 import contextlib
 import os
 import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import pytest
+
+from unit_tests._sharding import (
+    UNIT_TESTS_DIR,
+    ShardPlan,
+    discover_test_files,
+    load_weights,
+    parse_shard,
+    plan_shards,
+)
 
 # Select a synthetic launch profile before pytest imports any test module (and
 # therefore before any `deepagents_code` module can freeze `PATHS`). Function-
@@ -20,9 +30,10 @@ os.environ["DEEPAGENTS_HOME"] = _TEST_PROFILE_HOME.name
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Generator, Iterator, Mapping
-    from pathlib import Path
     from unittest.mock import MagicMock
 
+    from textual.css.model import RuleSet
+    from textual.css.types import CSSLocation
     from textual.pilot import Pilot
     from textual.screen import Screen
 
@@ -79,6 +90,20 @@ def btw_app(monkeypatch: pytest.MonkeyPatch) -> tuple[DeepAgentsApp, MagicMock]:
     return app, remote
 
 
+@pytest.fixture
+def posix_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Build and run uv commands the way dcode does on POSIX hosts.
+
+    On Windows, dcode double-quotes uv arguments for cmd.exe and defers every
+    install to the user's shell. Tests that assert the `shlex.quote`-d command
+    or drive an install through the subprocess pin the host here, so they pass
+    on Windows too.
+    """
+    from deepagents_code import update_check
+
+    monkeypatch.setattr(update_check, "_is_windows", lambda: False)
+
+
 def _self_manages_update_check(request: pytest.FixtureRequest) -> bool:
     """Return whether the test owns app-startup update-check setup."""
     return request.node.get_closest_marker(_UPDATE_CHECK_SELF_MANAGED_MARK) is not None
@@ -118,6 +143,40 @@ def _warm_model_caches() -> Generator[None]:
             os.environ.pop(discovery_var, None)
         else:
             os.environ[discovery_var] = original
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _share_css_parse_cache() -> Generator[None]:
+    """Share parsed Textual CSS across every `App` a worker boots.
+
+    Textual caches parsed rules per `Stylesheet`, so each `run_test()` re-parses
+    the app's CSS from scratch; across ~1,600 app boots that was ~18% of suite
+    wall time. Keying on the stylesheet variables keeps theme changes correct.
+    """
+    from textual.css.stylesheet import Stylesheet
+
+    original = Stylesheet._parse_rules
+    cache: dict[tuple[object, ...], list[RuleSet]] = {}
+
+    def _parse_rules(
+        self: Stylesheet,
+        css: str,
+        read_from: CSSLocation,
+        is_default_rules: bool = False,
+        tie_breaker: int = 0,
+        scope: str = "",
+    ) -> list[RuleSet]:
+        variables = tuple(sorted(self._variables.items()))
+        key = (css, read_from, is_default_rules, tie_breaker, scope, variables)
+        if key not in cache:
+            cache[key] = original(
+                self, css, read_from, is_default_rules, tie_breaker, scope
+            )
+        return cache[key]
+
+    with pytest.MonkeyPatch.context() as patcher:
+        patcher.setattr(Stylesheet, "_parse_rules", _parse_rules)
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -237,6 +296,13 @@ def _clear_langsmith_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "DEEPAGENTS_CODE_LANGCHAIN_TRACING_V2",
     ):
         monkeypatch.delenv(key, raising=False)
+    # langsmith caches env lookups (`get_env_var` is an `lru_cache`), so a
+    # test that turned tracing on would keep it on for every later test in
+    # the worker even after its env is restored. With tracing on, later agent
+    # tests attach a LangChainTracer whose posts fail under --disable-socket.
+    from langsmith import utils as langsmith_utils
+
+    langsmith_utils.get_env_var.cache_clear()
 
 
 @pytest.fixture(autouse=True)
@@ -251,6 +317,19 @@ def _disable_langsmith_batching(monkeypatch: pytest.MonkeyPatch) -> None:
         original_init(self, *args, **kwargs)
 
     monkeypatch.setattr(Client, "__init__", _init)
+
+
+@pytest.fixture(autouse=True)
+def _reset_langsmith_runtime_overrides() -> Iterator[None]:
+    """Remove any process-global LangSmith runtime override a test installed.
+
+    Server-graph startup installs one (see `deepagents_code._langsmith_runtime`).
+    Without a reset it leaks into every later test in the worker.
+    """
+    yield
+    from langsmith import set_runtime_overrides
+
+    set_runtime_overrides()
 
 
 @pytest.fixture(autouse=True)
@@ -508,6 +587,21 @@ def _disable_app_startup_update_checks(
         "deepagents_code.update_check.is_update_check_enabled",
         lambda: False,
     )
+
+
+@pytest.fixture(autouse=True)
+def _disable_server_prespawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep `run_textual_cli_async` tests from spawning a real server.
+
+    Those tests stub `run_textual_app`, but the prespawn runs before it and
+    would launch a `langgraph dev` subprocess. Tests that cover the prespawn
+    patch it back themselves.
+    """
+
+    async def _no_prespawn(*_: object, **__: object) -> None:
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr("deepagents_code.main._prespawn_server", _no_prespawn)
 
 
 @pytest.fixture(autouse=True)
@@ -814,6 +908,18 @@ def _clear_kitty_kbd_probe_cache() -> None:
     supports_kitty_keyboard_protocol.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def _clear_deepagents_version_cache() -> None:
+    """Reset the process-lifetime cache on the SDK version lookup.
+
+    Tests patch `resolve_sdk_version` to drive `_get_deepagents_version`, so a
+    value cached by an earlier test would mask the patch.
+    """
+    from deepagents_code.config import _get_deepagents_version
+
+    _get_deepagents_version.cache_clear()
+
+
 @pytest.fixture
 def drain_modal_commands() -> DrainModalCommands:
     """Await the confirmation continuations that slash commands detach.
@@ -880,6 +986,69 @@ def wait_for_modal() -> WaitForModal:
         raise AssertionError(msg)
 
     return _wait
+
+
+_SHARD_PLAN_KEY = pytest.StashKey["ShardPlan | None"]()
+
+
+def _shard_plan(config: pytest.Config) -> ShardPlan | None:
+    """Build this runner's shard plan once per session (see `_sharding`).
+
+    Returns:
+        The plan, or `None` when `PYTEST_SHARD` is unset or `1/1`.
+    """
+    if _SHARD_PLAN_KEY not in config.stash:
+        shard = parse_shard(os.environ.get("PYTEST_SHARD", ""))
+        config.stash[_SHARD_PLAN_KEY] = (
+            None
+            if shard is None
+            else plan_shards(discover_test_files(), load_weights(), *shard)
+        )
+    return config.stash[_SHARD_PLAN_KEY]
+
+
+def _relative_test_path(path: Path) -> str | None:
+    try:
+        return path.resolve().relative_to(UNIT_TESTS_DIR).as_posix()
+    except ValueError:
+        return None
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    """Skip collecting test files another CI shard owns.
+
+    Returns:
+        `True` to skip the file, `None` to leave the decision to pytest.
+    """
+    plan = _shard_plan(config)
+    if plan is None or not collection_path.is_file():
+        return None
+    relative = _relative_test_path(collection_path)
+    if relative is None or plan.collects(relative):
+        return None
+    return True
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Keep this CI shard's share of the files every shard collects.
+
+    Owned files arrive whole; files too large for one shard (and any file
+    outside the plan) are split by a stable hash of the node ID.
+    """
+    plan = _shard_plan(config)
+    if plan is None:
+        return
+    selected: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
+    for item in items:
+        relative = _relative_test_path(Path(item.path))
+        keep = relative is None or plan.keeps(relative, item.nodeid)
+        (selected if keep else deselected).append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+    items[:] = selected
 
 
 @pytest.hookimpl(wrapper=True)

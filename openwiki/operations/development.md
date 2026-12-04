@@ -1,199 +1,175 @@
 ---
 type: operations guide
-title: Development, Dependencies, Lockfiles, and Releases
-description: Package-scoped uv development, public dependency and lockfile policy, and the guarded release-please-to-PyPI lifecycle for Deep Agents distributions.
-tags: [development, dependencies, uv, lockfiles, releases, release-please]
-verified:
-  - by: openwiki/0.4.2
-    at: 2026-10-24T08:05:08.866Z
+title: Development and Release Operations
+description: Package-local development, lockfile maintenance, release-please orchestration, and safe PyPI publication for independently versioned libraries. Explains release deferral, CI-evidence reuse, curation, and outcome observability.
+tags: [development, uv, python, dependencies, lockfiles, releases]
 sources:
   - id: openwiki-source-9a1c436646ef8c4f6dde787a
     resource: repo://.github/RELEASING.md
   - id: openwiki-source-9d81aa681a56a98960013750
     resource: repo://.github/scripts/checks/check_lockfiles_pre_commit.py
-  - id: openwiki-source-594b8b7a84e0fb527fbafd52
-    resource: repo://.github/scripts/checks/raise_langchain_minimums.py
   - id: openwiki-source-3cf9b023d0ac578794148a01
     resource: repo://.github/scripts/checks/refresh_lockfiles.py
-  - id: openwiki-source-92e05f1f5d419b3d69cc3a1e
-    resource: repo://.github/scripts/release/draft-release-notes.js
-  - id: openwiki-source-1bc32c2b33ab6e58128b0319
-    resource: repo://.github/scripts/tests/checks/test_raise_langchain_minimums.py
-  - id: openwiki-source-fa3e3af42f9e8d6ed58a473e
-    resource: repo://.github/workflows/check_lockfiles.yml
-  - id: openwiki-source-164e2da859b5277df81c7d94
-    resource: repo://.github/workflows/ci.yml
+  - id: openwiki-source-a5116e7a92fd114b50b38c00
+    resource: repo://.github/scripts/release/release_pr_test_evidence.py
+  - id: openwiki-source-6e115e2c0860618907327d75
+    resource: repo://.github/scripts/tests/release/test_release_please_workflow.py
+  - id: openwiki-source-79c2270e5e8602cce058b8ee
+    resource: repo://.github/scripts/tests/release/test_release_pr_test_evidence.py
+  - id: openwiki-source-0e2f8f3ef1c6d8452a906e09
+    resource: repo://.github/workflows/bump_code_sdk_pin.yml
+  - id: openwiki-source-5af7609ca93599ec16a4b398
+    resource: repo://.github/workflows/bump_genai_prices.yml
   - id: openwiki-source-bc54cf7ca3addab1b243d7a6
     resource: repo://.github/workflows/raise_langchain_minimums.yml
-  - id: openwiki-source-4541a26c837a99dc39a0ee0c
-    resource: repo://.github/workflows/release_notes.yml
   - id: openwiki-source-46fa34397e41ebf7491c7359
     resource: repo://.github/workflows/release-please.yml
   - id: openwiki-source-4d1d392666be6dfdd7a91a2e
     resource: repo://.github/workflows/release.yml
-  - id: openwiki-source-4d1645cb6317345817452838
-    resource: repo://.pre-commit-config.yaml
   - id: openwiki-source-5e59f90a38f5bdf9ed76984b
     resource: repo://.release-please-manifest.json
-  - id: openwiki-source-15628256fe9cd22197db74ed
-    resource: repo://libs/code/AGENTS.md
-  - id: openwiki-source-006b62af9993da1b48c11de8
-    resource: repo://libs/code/Makefile
   - id: openwiki-source-7ba50bd13eb62341a2061ef9
     resource: repo://libs/code/pyproject.toml
-  - id: openwiki-source-0f308f1610986e2f3ed6d53c
-    resource: repo://libs/deepagents/Makefile
-  - id: openwiki-source-478a579b56d29c6928ec2320
-    resource: repo://libs/deepagents/pyproject.toml
   - id: openwiki-source-fb60ee46c55b974b8341651c
     resource: repo://libs/DEVELOPMENT.md
-  - id: openwiki-source-686a5e2ba1fe4ce0f98b9bf2
-    resource: repo://libs/talon/pyproject.toml
   - id: openwiki-source-482fa4ca84f42b04ba025fc1
     resource: repo://release-please-config.json
-generated: { by: "openwiki/0.4.2", at: "2026-10-24T08:05:08.866Z" }
+generated: { by: "openwiki/0.4.2", at: "2026-12-02T08:05:04.744Z" }
+verified:
+  - by: openwiki/0.4.2
+    at: 2026-12-02T08:05:04.744Z
 ---
 
-# Development, Dependencies, Lockfiles, and Releases
+# Development and Release Operations
 
-This repository is a monorepo of independently versioned distributions under `libs/`, not a root Python project. Work in the package that owns a change: its `pyproject.toml` is the published compatibility contract, its `Makefile` is the normal command interface, and it owns its uv environment and `uv.lock`. See the [architecture overview](../architecture/overview.md) for runtime context and the [Testing Guide](../testing/testing-guide.md) for test design.
+This repository is a monorepo of independently versioned packages under `libs/`, not a root Python project. Work in the package that owns the change: its `pyproject.toml` is the published compatibility contract and its `Makefile` is the supported task interface. See [Quickstart](../quickstart.md) for setup and the [Testing Guide](../testing/testing-guide.md) for package tests.
 
-## Package-local development
+## Package-local development and dependency contracts
 
-Use `uv` for interpreters, environments, and dependencies; do not substitute `pip`, Poetry, or Conda in the normal workflow. `uv` provisions the interpreter, so there is no repository-wide Python version to install or pin. Run `make help` in the package being changed, sync that package, and use its targets for ordinary edit/test/lint work.
+Use `uv` for interpreters, environments, and dependencies, and `make` for the normal task interface. `uv` provisions the interpreter required by each package; do not impose a repository-wide Python version.
 
 ```bash
 uv tool install pre-commit
 pre-commit install --install-hooks
 
-cd libs/deepagents
+cd libs/code
 uv sync --all-groups
 make test
 make lint
 ```
 
-`uv sync --all-groups` installs the package and its declared groups. Use `uv run ...` for an intentional one-off command. Each package's `requires-python` and dependency constraints—not editable workspace resolution—define what downstream users can install.
+Run `make help` in the owning package before assuming a target exists. From `libs/`, `make lint`, `make lock`, `make lock-check`, and `make lock-bump DEP=<pkg>` fan out across packages.
 
-Deep Agents and Code export `UV_FROZEN=true`, so ordinary targets do not silently repair a stale lock. Their unit-test targets run parallel pytest with non-Unix sockets disabled and Unix sockets allowed; integration targets select integration tests with a 30-second timeout. `make lint` runs Ruff checks, verifies Ruff formatting, and runs `ty`; `make format` formats and applies safe Ruff fixes. `TEST_FILE` narrows the usual test target.
+| Layer | Meaning | Operational rule |
+| --- | --- | --- |
+| `[project]` dependencies and `requires-python` | Metadata received by wheel users | Treat as the public compatibility contract. |
+| `[tool.uv.sources]` | Editable sibling-checkout wiring | A local success does not prove the published dependency graph. |
+| `uv.lock` | Generated development and CI resolution | Regenerate with `uv`; never hand-edit. |
+| `release-please-config.json` | Package ownership, changelogs, exclusions, PR behavior, and tags | Change alongside release integration wiring. |
+| `.release-please-manifest.json` | Last-released version baseline at each managed path | Let release-please update normal releases. |
 
-Code has a useful local CI-parity entrypoint:
+`deepagents-code` publishes an exact `deepagents==0.7.44` dependency, while its workspace maps `deepagents` to editable `../deepagents`. Thus local Code tests can use sibling source rather than the SDK distribution that PyPI users receive. The exact pin must be updated when Code needs newer SDK behavior; release prechecks reject a Code pin behind the workspace SDK unless the dangerous bypass is deliberately selected.
 
-```bash
-cd libs/code
-make bootstrap
-make check
-```
+## Lockfile closure
 
-`make bootstrap` syncs the test group and installs hooks. `make check` runs linting, import checks, unit tests, extras synchronization, version-file equality, and lock freshness. Its SDK-pin check is advisory only for exit status `1`; another failure remains fatal.
-
-Pre-commit installs commit-message and pre-push hooks. It validates Conventional Commit messages and repository hygiene, runs matching package format/lint targets, and checks affected lockfiles, extras, and version-file pairs. The pre-push hook delegates branch naming to `.githooks/pre-push`; re-run `pre-commit install --install-hooks` in an existing checkout after hook configuration changes.
-
-External contributors must link an approved issue or discussion and be assigned before opening a PR. Use a scoped Conventional Commit title. Keep a bump-worthy change in one releasable component; put cross-package dependency and lockfile churn in a separate `chore(deps):` PR so release-please does not attribute one visible change to several distributions.
-
-## Public dependencies and local sources
-
-A requirement in `[project.dependencies]` is the PyPI contract; `[tool.uv.sources]` maps a dependency to a development-only local resolution. For example, Code publishes `deepagents==0.7.32`, while resolving Deep Agents, ACP, and partner packages from sibling editable paths during local development. Do not loosen an exact public pin merely to simplify sibling work.
-
-### The dcode-to-SDK pin invariant
-
-`deepagents-code` must pin the **minimum** `deepagents==X.Y.Z` that its code requires. Raise that exact pin in the same PR that first uses new SDK functionality; do not defer it to release time. The scheduled floor updater deliberately does not alter exact pins. Release validation compares the Code pin with the workspace SDK; `ci:dcode-skip-sdk-pin` and the manual `dangerous-skip-sdk-pin-check` input are exceptional overrides for an intentionally older pin. Pins ahead of the workspace SDK are permitted for deliberate prerelease coordination.
-
-### Lockfile reverse closure
-
-An editable consumer lock embeds requirements from its local producer. A manifest change therefore stales the changed package's lock and every transitive editable-path consumer lock. Never hand-edit `uv.lock`.
-
-```mermaid
-flowchart TD
-    Manifest["Changed pyproject.toml"] --> OwnLock["Owning lock may be stale"]
-    OwnLock --> Sources["Read editable uv sources"]
-    Sources --> Closure["Find transitive reverse consumers"]
-    Closure --> Resolve["Run uv lock for affected directories"]
-    Resolve --> Verify["Run uv lock check"]
-```
-
-*Editable local sources propagate manifest changes to the transitive reverse-consumer lockfile closure.*
-
-The checker discovers library, partner, and example package directories. With no paths it checks all discovered packages; with paths it checks the owners of changed paths. The refresh helper computes a changed manifest's reverse-consumer closure and relocks every member:
+A manifest edit invalidates its own resolution and can invalidate every package which consumes it through a local `uv` source. Refresh the reverse-consumer closure, then check the package paths you changed:
 
 ```bash
 python .github/scripts/checks/refresh_lockfiles.py libs/code/pyproject.toml
+python .github/scripts/checks/check_lockfiles_pre_commit.py libs/code/pyproject.toml
 ```
-
-Locking uses Python 3.14 for first-party `acp`, `code`, `evals`, and `talon`, and Python 3.12 otherwise. A stale-lock error prints the root-relative repair command. From `libs/`, aggregate targets fan out and stop at the first failure:
-
-| Command | Purpose |
-| --- | --- |
-| `make lock [no-cache]` | Resolve library, partner, and example locks; `no-cache` adds `--no-cache`. |
-| `make lock-check` | Run `uv lock --check` for every discovered package. |
-| `make lock-bump DEP=<pkg>` | Re-resolve every discovered lock with `-P <pkg>`; `DEP` is required. |
-| `make lint` / `make format` | Fan out across library packages. |
-
-CI invokes the lock check for pull requests, pushes to `main`, and merge groups. Release-please branches also receive an `update-lockfiles` pass because release-please changes package versions but does not regenerate `uv.lock`.
-
-### Scheduled dependency floors
-
-The daily minimums workflow raises eligible PyPI floors for normalized names beginning `langchain`, `langgraph`, `langsmith`, or `deepagents`, including project dependencies, extras, and dependency groups. Only `>=` and `~=` lower bounds qualify; the selected release must be stable, non-yanked, and within the existing range.
-
-The updater preserves upper bounds, extras, markers, and compatible-release ceilings, never lowers a deliberately higher floor, and leaves exact pins alone. It plans all manifest edits before writing. Metadata failures, unrewriteable requirements, and an ineligible requested dependency cause failure rather than a misleading clean result. A versioned local path source remains a published floor and caps the raised value at the local checkout version so `uv lock` can resolve it. After changes, automation regenerates the affected consumer closure before opening or refreshing its `chore(deps):` PR; `skip-dependent-locks` explicitly defers that repair.
-
-## Release ownership and scope
-
-Release-please manages a package only when it appears in both `release-please-config.json` and `.release-please-manifest.json`. The manifest holds the last released baseline, not a desired working-tree version. A never-published `0.0.1` package needs a `0.0.0` manifest baseline so its first proposal is `0.0.1`, rather than `0.0.2`.
-
-| Distribution | Path | Manifest baseline |
-| --- | --- | --- |
-| `deepagents` | `libs/deepagents` | `0.7.32` |
-| `deepagents-acp` | `libs/acp` | `0.0.13` |
-| `deepagents-code` | `libs/code` | `0.2.1` |
-| `deepagents-talon` | `libs/talon` | `0.1.0` |
-| `langchain-daytona` | `libs/partners/daytona` | `0.0.9` |
-| `langchain-modal` | `libs/partners/modal` | `0.0.6` |
-| `langchain-runloop` | `libs/partners/runloop` | `0.0.7` |
-| `langchain-vercel-sandbox` | `libs/partners/vercel` | `0.0.2` |
-| `langchain-quickjs` | `libs/partners/quickjs` | `0.3.9` |
-
-Configuration creates separate draft Python release PRs with titles `release(${component}): ${version}`. All managed packages currently use pre-1.0 behavior: `feat` makes a patch bump and a breaking feature makes a minor bump. Generated changelogs show `feat`, `fix`, `perf`, and `revert`; docs, style, chore, refactor, test, CI, and hotfix entries are hidden.
-
-`skip-github-release` means release-please prepares PRs but `release.yml` publishes, tags, and creates GitHub releases. The detector recognizes a managed release only when the merge commit has a matching release title **and** changes that package's `CHANGELOG.md`. Ordinary empty commits are blocked before release-please can pathlessly fan out to every component. The narrow exception is a `hotfix(repo):` history-repair merge whose introduced second-parent commits all touch files.
-
-## Release PR to publication
-
-After releasable commits land on `main`, wait for both the release-please refresh and the release PR's `Update lockfiles` job. Do not manually rebase a release branch, merge `main` into it, or edit it while automation is queued or running: it can replace changes, invalidate reviewed notes, or race note application.
 
 ```mermaid
 flowchart TD
-    Land["Releasable commit on main"] --> Draft["Package-scoped draft release PR"]
-    Draft --> Locks["Update lockfiles"]
-    Locks --> Ready["Maintainer marks PR ready"]
-    Ready --> Curate["Release bot drafts and applies notes"]
-    Curate --> NotesGate["Curated notes gate"]
-    NotesGate --> Merge["Merge package release PR"]
-    Merge --> Dispatch["Dispatch package release workflow"]
-    Dispatch --> Build["Build and pre-release checks"]
-    Build --> TestPyPI["TestPyPI"]
-    TestPyPI --> PyPI["Trusted PyPI publish"]
-    PyPI --> Tag["Git tag and GitHub release"]
-    Tag --> Label["Pending label becomes tagged"]
+    Change["Manifest or dependency floor change"] --> Owner["Select changed package"]
+    Owner --> Sources["Read local uv source paths"]
+    Sources --> Consumers["Add reverse local consumers"]
+    Consumers --> Closure["Repeat to fixed point"]
+    Closure --> Resolve["Run uv lock with package policy"]
+    Resolve --> Locks["Commit every affected uv.lock"]
+    Locks --> Check["Check touched package locks"]
 ```
 
-*Each package retains separate release ownership while publication follows the release-please-to-publisher gate sequence.*
+*The closure contains the changed manifest owner and all transitive local-source consumers; a lockfile is part of the same change, not an optional follow-up.*
 
-Keep a release PR draft while changes accumulate. When ready, mark it ready for review, review or revise the release-bot draft while retaining its version heading, then comment `@release-bot apply`. The bot writes that package's `CHANGELOG.md` and mirrors the notes into the PR body. Merge only after the `curated release notes` check passes; repeat for every PR in a fan-out. `ci:skip-curated-notes` is the explicit opt-out for intentionally shipping the generated changelog uncurated.
+The refresh helper calculates that closure and runs `uv lock` with each package's resolver Python version, failing if resolution fails. The checker only checks packages directly touched by supplied paths; without paths, it checks every discovered package. ACP, Code, Evals, and Talon use Python 3.14; other discovered packages use Python 3.12.
 
-Run `@release-bot draft` if automatic drafting failed or later `main` changes touch that package. A release-branch lockfile-only refresh caused by unrelated work does not invalidate an existing draft. Curation checks out trusted `main` automation and reads release-PR content through the API as untrusted data; it does not execute PR content. Commands serialize per PR without cancelling an in-flight run. The drafting helper constrains provider output to structured user-facing sections, accepts only PR links, and rejects non-normal or malformed model completions.
+When release-please creates or updates a release PR, the release-branch job regenerates every tracked `uv.lock`, updates the dependency changelog subsection, and commits changes. On a rejected push it fetches the new tip, regenerates, and retries up to three times. Dependency-note generation warns and leaves the changelog alone on error, so it cannot block lockfile maintenance.
 
-A trusted changelog-only `@release-bot apply` commit on a release-please branch has a narrow CI optimization. CI requires a conclusive parent `✅ CI Success` result, suppresses selected package lint and test jobs, and derives the head result from that parent. An inconclusive parent falls back to ordinary package jobs; a failed parent does not satisfy the gate.
+### Automated dependency maintenance
 
-## Publisher gates, recovery, and escape hatches
+The scheduled `bump_genai_prices.yml` updates the `genai-prices` lock pin in Code to the newest version permitted by its existing range, raises the manifest floor to that resolved version, and then refreshes the lock closure. This keeps the installed catalog reader current as upstream pricing data evolves. It also detects a newer stable non-yanked PyPI release outside the manifest ceiling so an incompatible cap becomes visible instead of producing endless no-op runs.
 
-Merging a release PR dispatches `release.yml` before release-please refreshes other open release PRs. The publisher maps the distribution to its working directory. For an ordinary release, provide a version and exact 40-character `release-sha`; the selected commit's `pyproject.toml` must declare that version. It builds from that resolved SHA, checks whether the PyPI version already exists, and fails closed when PyPI is unavailable or unverifiable. Build artifacts and pre-release checks precede TestPyPI and trusted PyPI publication; the tag and GitHub release use the same source tree.
+`raise_langchain_minimums.yml` runs daily for release packages (or can target a package and dependency CSV). It raises compatible stable PyPI lower bounds for `langchain*`, `langgraph*`, `langsmith*`, and `deepagents*` requirements while preserving upper bounds, extras, and markers; exact `==` pins are intentionally excluded. It regenerates the edited packages' locks and their reverse local-source consumers, unless the explicit `skip_dependent_locks` option is used, which intentionally leaves those consumers stale.
 
-Release-note generation is intentionally non-blocking: a failure does not stop publication or GitHub release creation, so repair an empty release body afterward. The critical integrity invariant is that a PyPI version and its GitHub tag identify the same code. If failure occurs before PyPI upload, fix the problem without changing the version and manually dispatch from the exact hotfix SHA. Once PyPI has a version, do not republish it or move/recreate its tag; release a new version instead.
+These workflows use `chore(deps):` PRs deliberately. A dependency floor or pin is compatibility and resolution maintenance, not a user-facing feature or fix; making it release-bump-worthy would create a release on its own—and an all-package floor run could fan out release PRs across components. Release-please ignores `uv.lock`, so the manifests and locks must travel together to preserve manifest-and-lock closure, while the updated floor is documented later in the next package release's generated `### Dependencies` changelog section. The workflows create or refresh idempotent bot-owned PRs with an App token so normal `pull_request` checks run, and surface unattended failures through tracking issues.
 
-Before recomputing open release PRs, the post-merge path waits for every merged PR still marked `auto:release-pending`. This repository-wide wait prevents release-please from seeing a new manifest baseline without its tag and proposing a bootstrap downgrade. Successful publication changes the source release PR label to `auto:release-tagged`.
+## Release ownership and lifecycle
 
-Manual dispatch is for recovery, backports, and prereleases rather than the normal route. `dangerous-nonmain-release` permits a throwaway non-main prerelease or maintenance branch; keep PEP 440 prerelease version transitions off `main` and long-lived version branches because release-please cannot safely maintain them.
+The release-please registry is the source for the nine managed components and their changelog targets. Current manifest baselines are Deep Agents `0.7.44`, ACP `0.1.0`, Code `0.2.16`, Talon `0.1.2`, Daytona `0.0.9`, Modal `0.0.8`, Runloop `0.0.7`, Vercel `0.0.2`, and QuickJS `0.4.0`. It prepares draft release PRs; `release.yml` publishes only after a release PR merges. Tests and `uv.lock` are excluded from component release-relevant paths.
 
-Ripgrep is a release-sensitive artifact-test gate. Without an override, a failed ripgrep installation fails release prechecks. Applying `ci:skip-ripgrep` to the merged release PR causes release-please to dispatch `dangerous-skip-ripgrep-check=true`; an installation failure is then tolerated and `rg`-gated artifact tests skip. Use this only for a transient infrastructure failure, remove the label and re-run CI to restore coverage, and recognize that it weakens release validation rather than fixing ripgrep.
+A bump-worthy PR touching relevant files in multiple components is blocked unless explicitly acknowledged with `ci:allow-lockfile-release`. The acknowledgement permits an intentional fan-out; it does not suppress releases.
 
-For detailed operator procedures—including pending-label stalls, pre-PyPI failures, post-publication fixes, and alpha/beta releases—use [`.github/RELEASING.md`](https://github.com/langchain-ai/deepagents/blob/main/.github/RELEASING.md).
+```mermaid
+flowchart TD
+    Push["Push to main"] --> Empty["Reject empty commit"]
+    Empty --> Detect["Detect merged release PR"]
+    Detect --> Release{"Release commit"}
+    Release -->|yes| Dispatch["Dispatch package release.yml"]
+    Release -->|no| Guard["Read pending publish state"]
+    Guard --> Pending{"Pending or failed publish"}
+    Pending -->|pending| Defer["Skip maintenance"]
+    Pending -->|failed ordinary push| Block["Fail for operator action"]
+    Pending -->|safe| Runner["Run serialized release please"]
+    Dispatch --> Publish["Build test publish and tag"]
+    Publish --> Refresh["Dispatch maintenance refresh"]
+    Publish --> Pin["Published SDK triggers Code pin chore PR"]
+    Refresh --> Guard
+    Runner --> PRs["Update release PRs"]
+    PRs --> Locks["Refresh locks and dispatch notes check"]
+```
+
+*Release commits publish independently; maintenance resumes after tagging, while a successful Deep Agents publication separately triggers the Code SDK-pin workflow.*
+
+### Dispatch, maintenance, and the patched runner
+
+Release processing rejects empty commits before release detection and maintenance, dispatches publishing for detected release commits independently of serialized release-PR maintenance, and defers maintenance to a post-publish refresh while any repo-wide pending publish remains. A `workflow_dispatch` release-please run is maintenance-only on `main`, so it never re-dispatches its current HEAD as a release. The pending-publish guard fails closed after bounded GitHub read failures; a completed failed package release blocks ordinary pushes but defers hotfix and post-publish refresh maintenance with operator notices.
+
+The workflow uses a pinned local pnpm release-please runner rather than the prebuilt action. Installation fails if its patch no longer applies, and the runner verifies the file-exclusion and `==` tag-parsing patches before GitHub calls. Its full-history blobless-clone `git log` adapter replaces the GraphQL history walk and 500-commit cap, reconstructing squash and merge PR metadata, override bodies, and both rename paths for path attribution.
+
+```bash
+pnpm install --dir .github/release-please --frozen-lockfile --ignore-scripts
+GITHUB_TOKEN="$(gh auth token)" GITHUB_REPOSITORY=langchain-ai/deepagents DRY_RUN=true \
+  node .github/release-please/run.mjs
+```
+
+## Curation and publication
+
+Release PR updates fan out lockfile work by returned branch. Curated notes derive the target from a trusted internal release branch and matching title, run automation from `main`, and require write-level maintainer permission for `@release-bot` commands. Release-branch text is untrusted drafting input: the generated `### Dependencies` section is withheld from the model and restored verbatim. Applying notes fails rather than writing if trusted draft state, generated entries, headings, dependencies, bot metadata, branch/head, or concurrent PR state changed.
+
+`release.yml` is dispatch-only. A normal release validates an explicit 40-character SHA reachable from `main` and that its manifest declares the requested version, builds that detached tree, verifies downloaded artifact checksums, publishes through TestPyPI and PyPI, then creates `<package>==<version>` and the GitHub release. Build and publication credentials are separate. A release-notes failure is fail-open: publishing and tagging continue with an empty body, recoverable by rebuilding notes for the exact SHA and using `gh release edit --notes-file`.
+
+Pre-release checks always install and import the built wheel, but may reuse release-PR unit-test evidence only for a matching squash-merged release PR with complete package/Python CI legs, an unchanged main base, changelog-only release differences, and byte-identical import-package wheel contents. Missing or ambiguous evidence falls back to the full unit suite without failing evidence collection.
+
+### Post-publish Code SDK pin
+
+Only a successful `deepagents` publication triggers `bump_code_sdk_pin.yml`. It runs **after PyPI publication**, not when the version commit first reaches `main`, because the resulting Code PR changes its published exact requirement to `deepagents==X.Y.Z`; CI must be able to resolve that version from PyPI. The workflow compares the workspace SDK version and Code pin, preserves an intentional pin ahead of the workspace version, edits the one exact pin when it is behind, and regenerates `libs/code/uv.lock`.
+
+The post-publish dispatch is convenience rather than a release prerequisite: the SDK is already published and tagged, it is allowed to fail without failing that release, and maintainers can dispatch the pin workflow manually. It maintains one marked open PR rather than duplicating it, preserves review history when updating it, and opens `chore(deps):` rather than a bump-worthy PR so the next feature or fix release carries the new Code requirement. This ordering is the boundary between the local editable SDK checkout and the installable artifact contract.
+
+## Observability, recovery, and validation
+
+Release dispatch correlates available publish-run links on the merged release PR. The outcome workflow waits for matching dispatch runs, then posts an idempotent success, cancellation, or failure comment; post-publish maintenance refreshes are excluded. Once a version reaches PyPI, never move or recreate its tag: recover a pre-publication failure with a same-version hotfix SHA, but ship a new version for a post-publication defect.
+
+For metadata work, run package tests, refresh the reverse-consumer closure, and run the all-package lock check. For release-control changes, focused checks include:
+
+```bash
+node --test .github/scripts/tests/release/release-please-history.test.mjs
+
+uv run --no-project --with "pyyaml" pytest \
+  .github/scripts/tests/release/test_release_please_workflow.py \
+  .github/scripts/tests/release/test_release_notes.py \
+  .github/scripts/tests/release/test_release_pr_test_evidence.py
+```
+
+These protect history reconstruction and rename attribution, release workflow deferral and post-tag refreshes, trusted curated-note application, and CI-evidence reuse versus full-test fallback.

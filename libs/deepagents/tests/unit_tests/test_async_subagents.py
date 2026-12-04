@@ -16,7 +16,7 @@ import pytest
 from langchain.agents import create_agent
 from langchain.agents.middleware import HumanInTheLoopMiddleware
 from langchain.tools import ToolRuntime
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, convert_to_messages, get_notification_metadata
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command, interrupt
@@ -698,6 +698,17 @@ class TestCheckTool:
         assert tasks["thread_abc"]["status"] == "success"
         assert tasks["thread_abc"]["last_updated_at"] != "2024-01-15T10:30:00Z"
 
+    def test_check_completed_task_reads_the_last_message_not_the_whole_thread(self) -> None:
+        client = MagicMock()
+        client.runs.get.return_value = {"run_id": "run_xyz", "status": "success"}
+        last = {"role": "assistant", "content": "Analysis complete: found 3 issues."}
+        client.threads.search.return_value = [{"thread_id": "thread_abc", "status": "idle", "extracted": {"last_message": last}}]
+
+        parsed = json.loads(self._check(client).update["messages"][0].content)
+
+        assert parsed["result"] == "Analysis complete: found 3 issues."
+        client.threads.get.assert_not_called()
+
     def _check(self, mock_client: MagicMock, status: str = "running") -> Command:
         check = _build_async_subagent_tools([_make_spec()])[1]
         with patch("deepagents.middleware.async_subagents.get_sync_client", return_value=mock_client):
@@ -1185,7 +1196,7 @@ class TestAsyncTools:
     async def test_async_check_returns_command(self, mock_get_client: MagicMock) -> None:
         mock_client = MagicMock()
         mock_client.runs.get = _async_return({"run_id": "run_xyz", "status": "success"})
-        mock_client.threads.get = _async_return({"values": {"messages": [{"role": "assistant", "content": "Done!"}]}})
+        mock_client.threads.search = _async_return([{"status": "idle", "extracted": {"last_message": {"role": "assistant", "content": "Done!"}}}])
         mock_get_client.return_value = mock_client
 
         tools = _build_async_subagent_tools([_make_spec()])
@@ -1544,6 +1555,16 @@ class _TeamContext:
     team: str
 
 
+class TestRunStreaming:
+    @patch("deepagents.middleware.async_subagents.get_client")
+    async def test_subagent_on_this_deployment_streams_tokens_and_subgraphs_to_an_app_that_joins(self, mock_get_client: MagicMock) -> None:
+        kwargs = (await _alaunch(mock_get_client)).runs.create.call_args.kwargs
+
+        assert "messages-tuple" in kwargs["stream_mode"]
+        assert kwargs["stream_subgraphs"] is True
+        assert kwargs["stream_resumable"] is True
+
+
 class TestForwardedContext:
     @pytest.mark.parametrize("context", [{"team": "eng"}, _TeamContext(team="eng")], ids=["dict", "dataclass"])
     @patch("deepagents.middleware.async_subagents.get_client")
@@ -1727,6 +1748,7 @@ class _FakeServer:
         self.fail_runs = fail_runs
         self.threads = MagicMock()
         self.threads.get = self._get_thread
+        self.threads.search = self._search_threads
         self.threads.create = self._create_thread
         self.runs = MagicMock()
         self.runs.get = self._get_run
@@ -1737,6 +1759,20 @@ class _FakeServer:
         if self.thread_data.get(thread_id) is _MISSING:
             raise _NotFoundError
         return self.thread_data.get(thread_id, {"status": "idle", "values": {}, "interrupts": {}})
+
+    async def _search_threads(
+        self, *, ids: list[str], select: list[str], extract: dict[str, str] | None = None, **_kwargs: Any
+    ) -> list[dict[str, Any]]:
+        """Like the Agent Server: only the selected fields, plus `extracted` (here only a last message)."""
+        (thread_id,) = ids
+        thread = self.thread_data.get(thread_id, {"status": "idle", "values": {}, "interrupts": {}})
+        if thread is _MISSING:
+            return []
+        found = {"thread_id": thread_id, **{key: thread[key] for key in select if key in thread}}
+        if extract:
+            messages = (thread.get("values") or {}).get("messages") or [None]
+            found["extracted"] = dict.fromkeys(extract, messages[-1])
+        return [found]
 
     async def _create_thread(self, **kwargs: Any) -> dict[str, Any]:
         self.created_threads.append(kwargs.get("thread_id", "thread_abc"))
@@ -1771,12 +1807,12 @@ def _woken_message(server: _FakeServer) -> dict[str, Any]:
     (wake,) = server.wakes()
     assert (wake["assistant_id"], wake["multitask_strategy"]) == ("lead_assistant", "reject")
     message = wake["input"]["messages"][0]
-    assert "NOT USER INPUT" in _text(message)
+    assert "This is not a message from the user" in _text(message)
     return message
 
 
 def _woken_event(server: _FakeServer) -> dict[str, Any]:
-    return _woken_message(server)["deepagents_notification"]
+    return _woken_message(server)["additional_kwargs"]["deepagents_notification"]
 
 
 def _woken_text(server: _FakeServer) -> str:
@@ -1804,6 +1840,15 @@ class TestTaskNotifications:
         await _finish(server)
 
         assert _woken_event(server)["status"] == "success"
+
+    async def test_notification_run_streams_tokens_to_an_app_showing_the_lead(self) -> None:
+        server = _FakeServer()
+
+        await _finish(server)
+
+        (wake,) = server.wakes()
+        assert "messages-tuple" in wake["stream_mode"]
+        assert wake["stream_resumable"] is True
 
     async def test_lead_on_another_deployment_is_left_to_its_own_checks(self) -> None:
         server = _FakeServer({"lead_thread": _MISSING})
@@ -1926,6 +1971,15 @@ class TestParentNotifier:
         }
         assert "<result>\nfound it\n</result>" in _woken_text(server)
 
+    async def test_parent_status_is_read_without_its_state(self) -> None:
+        server = _FakeServer()
+        server.threads.get = AsyncMock(side_effect=server.threads.get)
+
+        await _call_callback("aafter_agent", {"messages": [AIMessage(content="found it")]}, MagicMock(), server=server)
+
+        assert server.wakes()
+        server.threads.get.assert_not_awaited()
+
     async def test_thread_without_a_subagent_name_falls_back_to_the_graph(self) -> None:
         """Task threads created before `subagent_name` existed name the subagent by its graph."""
         server = _FakeServer()
@@ -2022,7 +2076,7 @@ def _ended(content: str = "remote done") -> _FakeServer:
 
 
 def _pulled_events(update: dict[str, Any]) -> list[dict[str, Any]]:
-    return [message["deepagents_notification"] for message in update.get("messages", [])]
+    return [message["additional_kwargs"]["deepagents_notification"] for message in update.get("messages", [])]
 
 
 class TestParentPull:
@@ -2060,21 +2114,43 @@ class TestParentPull:
         assert "<result>\nremote done\n</result>" in _text(update["messages"][0])
         assert update["async_tasks"]["thread_abc"]["status"] == "success"
 
+    async def test_check_reads_the_last_message_not_the_whole_thread(self) -> None:
+        """Tasks are checked before every model call, so a check must not download the subagent's state."""
+        server = _ended()
+        server.threads.get = AsyncMock(side_effect=server.threads.get)
+
+        update = await _pull("abefore_model", _lead_state(), server)
+
+        assert "<result>\nremote done\n</result>" in _text(update["messages"][0])
+        server.threads.get.assert_not_awaited()
+
+    async def test_server_without_extract_falls_back_to_reading_the_thread(self) -> None:
+        server = _ended()
+
+        async def ignores_extract(**_kwargs: Any) -> list[dict[str, Any]]:
+            return [{"thread_id": "thread_abc", "status": "idle"}]
+
+        server.threads.search = ignores_extract
+
+        update = await _pull("abefore_model", _lead_state(), server)
+
+        assert "<result>\nremote done\n</result>" in _text(update["messages"][0])
+
     async def test_unreadable_thread_is_checked_again_not_reported_as_success(self) -> None:
         """A paused subagent's run ends as `success`; only its thread shows the pause, so a failed read can't decide."""
         server = _FakeServer(
             {"thread_abc": {"status": "interrupted", "values": {}, "interrupts": {"t": [{"id": "int_q", "value": "Which repo?"}]}}},
             {"run_id": "run_xyz", "status": "success"},
         )
-        readable = server.threads.get
+        readable = server.threads.search
 
-        async def unreachable(**_kwargs: Any) -> dict[str, Any]:
+        async def unreachable(**_kwargs: Any) -> list[dict[str, Any]]:
             msg = "network error"
             raise RuntimeError(msg)
 
-        server.threads.get = unreachable
+        server.threads.search = unreachable
         skipped = await _pull("abefore_model", _lead_state(), server)
-        server.threads.get = readable
+        server.threads.search = readable
         recovered = await _pull("abefore_model", _lead_state(), server)
 
         assert skipped is None
@@ -2098,6 +2174,38 @@ class TestParentPull:
 
         assert update["async_tasks"]["thread_abc"]["status"] == "success"
         assert ignored is None
+
+    async def test_notification_carries_notification_metadata(self) -> None:
+        server = _FakeServer()
+
+        await _finish(server)
+
+        [message] = convert_to_messages([_woken_message(server)])
+        metadata = get_notification_metadata(message)
+        assert metadata is not None
+        assert metadata["source"] == "async_subagent"
+        assert metadata.get("data") == message.additional_kwargs["deepagents_notification"]
+
+    def test_notification_run_records_the_outcome_from_lc_data(self) -> None:
+        middleware = AsyncSubAgentMiddleware(async_subagents=[_make_spec("remote", url=None)])
+        event = {"task_id": "thread_abc", "agent_name": "remote", "status": "success", "run_id": "run_xyz"}
+        messages = [HumanMessage(content="note", additional_kwargs={"lc_source": "async_subagent", "lc_data": event})]
+        state = {**_lead_record()["values"], "messages": messages}
+
+        update = middleware.before_agent(state, MagicMock())
+
+        assert update["async_tasks"]["thread_abc"]["status"] == "success"
+
+    def test_lc_data_takes_precedence_over_the_legacy_key(self) -> None:
+        middleware = AsyncSubAgentMiddleware(async_subagents=[_make_spec("remote", url=None)])
+        event = {"task_id": "thread_abc", "agent_name": "remote", "status": "success", "run_id": "run_xyz"}
+        legacy = {**event, "status": "error"}
+        kwargs = {"lc_source": "async_subagent", "lc_data": event, "deepagents_notification": legacy}
+        state = {**_lead_record()["values"], "messages": [HumanMessage(content="note", additional_kwargs=kwargs)]}
+
+        update = middleware.before_agent(state, MagicMock())
+
+        assert update["async_tasks"]["thread_abc"]["status"] == "success"
 
     async def test_failure_is_reported_without_details(self) -> None:
         server = _FakeServer(run={"run_id": "run_xyz", "status": "error", "error": "secret stack trace"})
@@ -2326,7 +2434,7 @@ class TestQueuedUpdates:
         assert "async_tasks" not in update
         replaced = update["messages"][0]
         assert replaced.id == message.id
-        assert replaced.text.startswith("[SYSTEM NOTIFICATION - NOT USER INPUT]")
+        assert replaced.text.startswith("An async subagent task you started has an update.")
         assert "not the result of the follow-up" in replaced.text
         assert replaced.additional_kwargs["deepagents_notification"] == event
         server = _FakeServer(run={"run_id": "run_followup", "status": "pending"})
@@ -2338,7 +2446,7 @@ class TestQueuedUpdates:
         replacement, completion = simultaneous["messages"]
         assert replacement.id == message.id
         assert "not the result of the follow-up" in replacement.text
-        assert completion["deepagents_notification"]["run_id"] == "run_followup"
+        assert completion["additional_kwargs"]["deepagents_notification"]["run_id"] == "run_followup"
         assert simultaneous["async_tasks"]["thread_abc"]["status"] == "success"
         running = await _pull("abefore_model", state, _FakeServer(run={"run_id": "run_followup", "status": "running"}))
         assert "messages" not in running
@@ -2361,6 +2469,7 @@ class TestQueuedUpdates:
         middleware = AsyncSubAgentMiddleware(async_subagents=[_make_spec("remote", url=None, update_strategy="enqueue")])
         replaced = middleware.before_agent(state, MagicMock())["messages"][0]
         assert "FULL REPORT" in replaced.text
+        assert replaced.text.count("This is not a message from the user") == 1
         assert "not the result of the follow-up" in replaced.text
         assert "Use the result to continue" not in replaced.text
         assert replaced.text.count("</task-notification>") == 1

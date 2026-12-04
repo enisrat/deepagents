@@ -1,170 +1,137 @@
 ---
 type: integration architecture
-title: Sandbox and Partner Integrations
-description: How dcode discovers optional sandbox providers, acquires or attaches sandboxes, runs setup, and assigns cleanup ownership. Covers the independently distributed partner adapters and Daytona's bounded command execution behavior.
-tags: [dcode, sandbox, integrations, providers, lifecycle, partners]
+title: Sandbox Partner Integrations
+description: Published compatibility contracts and runtime boundaries for dcode's optional Daytona, Modal, Runloop, and Vercel sandbox adapters, plus the distinct QuickJS middleware. Explains the shared Deep Agents backend contract, provider lifecycle semantics, and Talon's reuse of dcode provisioning.
+tags: [sandbox, backends, integrations, dcode, talon, quickjs]
 sources:
-  - resource: repo://libs/partners/daytona/langchain_daytona/sandbox.py
-  - resource: repo://libs/partners/daytona/tests/unit_tests/test_import.py
-  - resource: repo://libs/deepagents/deepagents/backends/protocol.py
-  - id: openwiki-source-9f207ab48c42b84dcfd05f43
-    resource: repo://libs/code/deepagents_code/integrations/sandbox_config.py
+  - id: openwiki-source-05106e66a949150d557266a2
+    resource: repo://libs/code/deepagents_code/agent.py
   - id: openwiki-source-bcf1f68e7989964d2fcec7aa
     resource: repo://libs/code/deepagents_code/integrations/sandbox_factory.py
-  - id: openwiki-source-03e3942e51522a3aa485168d
-    resource: repo://libs/code/deepagents_code/integrations/sandbox_provider.py
   - id: openwiki-source-668d65d09330d04370b47300
     resource: repo://libs/code/deepagents_code/integrations/sandbox_registry.py
   - id: openwiki-source-a9eb680bb6bdae179f52a3ac
     resource: repo://libs/code/deepagents_code/server_graph.py
   - id: openwiki-source-7ba50bd13eb62341a2061ef9
     resource: repo://libs/code/pyproject.toml
-  - id: openwiki-source-ea49272aef6bfc33d634a15c
-    resource: repo://libs/code/tests/integration_tests/test_sandbox_factory.py
-  - id: openwiki-source-ba6aa10dca5a8aea05030887
-    resource: repo://libs/code/tests/integration_tests/test_sandbox_operations.py
-  - id: openwiki-source-b6c121d977850bad8b8c8068
-    resource: repo://libs/code/tests/unit_tests/test_sandbox_factory.py
-  - id: openwiki-source-32820da62949c2fdb3f41188
-    resource: repo://libs/code/tests/unit_tests/test_sandbox_registry.py
-  - id: openwiki-source-667fd72e0b93552f91d3888d
-    resource: repo://libs/partners/AGENTS.md
+  - id: openwiki-source-d4463137befa776cd47750d4
+    resource: repo://libs/deepagents/deepagents/backends/sandbox.py
+  - id: openwiki-source-7c1cff57fb2b25a4a7848547
+    resource: repo://libs/partners/daytona/langchain_daytona/sandbox.py
   - id: openwiki-source-da577cbe81ec29338f1388b2
     resource: repo://libs/partners/daytona/pyproject.toml
+  - id: openwiki-source-5e387cb8bab7ca8537e7d97c
+    resource: repo://libs/partners/modal/langchain_modal/sandbox.py
   - id: openwiki-source-936554ac5f0a201f8696be25
     resource: repo://libs/partners/modal/pyproject.toml
+  - id: openwiki-source-d9c18bfeefee4cf1b97c630a
+    resource: repo://libs/partners/quickjs/langchain_quickjs/_fs.py
+  - id: openwiki-source-7aacd0cb896e1f405740f0f4
+    resource: repo://libs/partners/quickjs/langchain_quickjs/_ptc.py
+  - id: openwiki-source-817f587aa5157a14a76483d6
+    resource: repo://libs/partners/quickjs/langchain_quickjs/_snapshot.py
+  - id: openwiki-source-e93ea9e1f8eb3113683abb76
+    resource: repo://libs/partners/quickjs/langchain_quickjs/middleware.py
+  - id: openwiki-source-b38d20ec21c25c8c726dc1b6
+    resource: repo://libs/partners/quickjs/pyproject.toml
+  - id: openwiki-source-cbe167006ecbe803d01c6520
+    resource: repo://libs/partners/runloop/langchain_runloop/provider.py
   - id: openwiki-source-8d2c8381956c1c023bcdb565
     resource: repo://libs/partners/runloop/pyproject.toml
+  - id: openwiki-source-40e8a550220e87f9adcd8bec
+    resource: repo://libs/partners/runloop/tests/unit_tests/test_provider.py
+  - id: openwiki-source-edb310aff3786a7a99593231
+    resource: repo://libs/partners/vercel/langchain_vercel_sandbox/sandbox.py
   - id: openwiki-source-03a39f44d8ccfde2fd47e57a
     resource: repo://libs/partners/vercel/pyproject.toml
-generated: { by: "openwiki/0.4.2", at: "2026-10-24T08:05:08.866Z" }
+  - id: openwiki-source-c64591d362571e75b3dc3c64
+    resource: repo://libs/partners/vercel/tests/unit_tests/test_sandbox.py
+  - id: openwiki-source-580d91c607e0a09e0659e565
+    resource: repo://libs/talon/deepagents_talon/sandbox.py
 verified:
   - by: openwiki/0.4.2
-    at: 2026-10-24T08:05:08.866Z
+    at: 2026-12-04T08:03:42.846Z
+generated: { by: "openwiki/0.4.2", at: "2026-12-04T08:03:42.846Z" }
 ---
 
-# Sandbox and Partner Integrations
+# Sandbox Partner Integrations
 
-A dcode sandbox provider supplies a `SandboxBackendProtocol`: an execution and filesystem backend identified by `id`. The registry and factory are the dcode-facing integration layer; the provider package remains responsible for its provider SDK, credentials, environment semantics, and backend implementation. Selecting a sandbox routes the execution/filesystem backend; it is not, by itself, a general authorization or isolation policy. See [Backends](/openwiki/concepts/backends.md), [Tools and filesystem](/openwiki/concepts/tools-filesystem.md), and [Security](/openwiki/operations/security.md).
+The partner distributions are optional adapters from provider resources to the Deep Agents sandbox backend contract. They do not establish a common provisioning or security policy: provider credentials, image or blueprint, egress, mounts, lifetime, and cleanup remain provider configuration. `langchain-quickjs` is deliberately different: it is in-process JavaScript REPL middleware, not a remote sandbox.
 
-## Provider contract and discovery
+## Published packages, extras, and checkout wiring
 
-A `SandboxProvider` implements synchronous `get_or_create(sandbox_id=..., **kwargs)` and `delete(sandbox_id=..., **kwargs)`. Its `aget_or_create()` and `adelete()` convenience methods run those synchronous operations in worker threads. A provider may advertise `SandboxProviderMetadata`: default working directory, installation hint, whether attachment by ID and named snapshots are supported, and an optional backend module for dependency probing.
+The following is wheel metadata—the constraints an installer receives—not a report of the monorepo's local resolution.
 
-`SandboxRegistry` combines three sources under one name:
+| Distribution | Version | Python and Deep Agents contract | Provider or runtime dependency |
+| --- | --- | --- | --- |
+| `langchain-daytona` | `0.0.9` | Python `>=3.11,<4.0`; `deepagents>=0.7.44,<0.8.0` | `daytona>=0.197.0,<1` |
+| `langchain-modal` | `0.0.8` | Python `>=3.11,<4.0`; `deepagents>=0.7.44,<0.8.0` | `modal>=1.5.3` |
+| `langchain-runloop` | `0.0.7` | Python `>=3.11,<4.0`; `deepagents>=0.7.44,<0.8.0` | `runloop-api-client` |
+| `langchain-vercel-sandbox` | `0.0.2` | Python `>=3.11,<4.0`; `deepagents>=0.7.44,<0.8.0` | `vercel>=0.5.9` |
+| `langchain-quickjs` | `0.4.0` | Python `>=3.11,<4.0`; `deepagents>=0.7.44,<0.8.0` | `quickjs-rs>=0.3.0,<0.4.0`, bounded LangChain/LangGraph, and `bsdiff4` |
 
-1. Curated built-ins: `agentcore`, `daytona`, `langsmith`, `modal`, `openshell`, `runloop`, and `vercel`.
-2. Installed Python entry points in the `deepagents_code.sandbox_providers` group.
-3. Operator-declared providers in `[sandboxes.providers]`.
+`deepagents-code` / `dcode` requires Python `>=3.14,<3.15`, pins `deepagents==0.7.44`, and installs both `langsmith[sandbox]>=0.16.6` and `langchain-quickjs>=0.4.0,<0.5.0` as normal dependencies. Thus LangSmith sandbox support and the QuickJS interpreter are not selected by an extra. Its `agentcore`, `daytona`, `modal`, `openshell`, `runloop`, and `vercel` extras select the optional provider distributions; `all-sandboxes` combines those six. The retained `quickjs` extra is empty because QuickJS is already installed.
 
-On a name collision, resolution is **configuration, then entry point, then built-in**. Entry-point enumeration is best-effort, so a discovery error leaves the remaining sources usable. Built-in and configured metadata can be read without constructing a provider. To obtain an entry-point provider's metadata, the registry instantiates it; if that fails, discovery presents a conservative `/workspace` metadata fallback rather than failing the provider list.
+Each listed partner maps its `deepagents` dependency to an editable sibling under its own `[tool.uv.sources]`. In the dcode checkout, mappings exist for `deepagents`, `deepagents-acp`, and the Daytona, Modal, QuickJS, Runloop, and Vercel partner packages; there is no corresponding local-source mapping for LangSmith, AgentCore, or OpenShell. These mappings affect checkout development only: they are **not** published-wheel dependencies or compatibility promises. Maintain project dependency ranges and extras independently, then refresh the reverse local-source lockfile closure as described in [Development and Release Operations](../operations/development.md).
 
-```mermaid
-flowchart TD
-    Request["Provider name"] --> Config{"Configured entry"}
-    Config -->|yes| Import["Import class_path"]
-    Config -->|no| Entry{"Entry point"}
-    Entry -->|yes| Load["Load entry point"]
-    Entry -->|no| Builtin["Create built-in provider"]
-    Import --> Provider["SandboxProvider"]
-    Load --> Provider
-    Builtin --> Provider
-    Provider --> Backend["Create or attach backend"]
-```
+## Shared sandbox contract
 
-*Provider resolution is configuration over entry point over built-in.*
-
-A configuration entry can provide `class_path`, `working_dir`, installation package, capability flags, and provider `params`:
-
-```toml
-[sandboxes]
-default = "acme"
-
-[sandboxes.providers.acme]
-class_path = "my_package:AcmeSandboxProvider"
-working_dir = "/workspace"
-package = "acme-dcode-sandbox"
-supports_snapshot_name = true
-
-[sandboxes.providers.acme.params]
-region = "us-east-1"
-```
-
-`class_path` is trusted operator configuration: resolving it imports Python. A malformed or unreadable user configuration is recorded as a visible registry configuration error while unrelated startup can continue; malformed provider values that are not TOML tables are ignored. The configured default names the provider selected by a bare `--sandbox`; it never turns on sandbox mode for an invocation that did not opt in. Configuration layering and managed policy are described in [Configuration layering](/openwiki/concepts/config-layering.md).
-
-## Factory lifecycle and ownership
-
-`create_sandbox()` is the common synchronous context-managed lifecycle. It reads provider metadata before acquisition, validates that the provider supports a requested `snapshot_name`, and rejects a snapshot combined with `sandbox_id`: a snapshot applies only when creating a fresh sandbox. It then copies configured provider `params`, overlays explicit `params`, translates `snapshot_name` to the provider's `snapshot` argument, and calls `get_or_create()`.
+A `BaseSandbox` implementation must supply a stable `id`, command `execute()`, and byte `upload_files()` / `download_files()` primitives. It returns combined command output, an exit code that can be unknown, and a truncation flag. The base class derives listing, literal grep, glob, paginated read, write, edit, and delete from those primitives; its convenience methods do not reduce the authority of the provider's command primitive.
 
 ```mermaid
 flowchart TD
-    Start["create_sandbox"] --> Validate["Read metadata and validate options"]
-    Validate --> Merge["Merge configured then explicit parameters"]
-    Merge --> Acquire["get_or_create"]
-    Acquire --> Setup{"Setup file supplied"}
-    Setup -->|yes| Run["Expand variables and run bash -c"]
-    Setup -->|no| Yield["Yield backend"]
-    Run --> Yield
-    Yield --> Exit["Context exit or failure"]
-    Exit --> Owned{"Created by factory"}
-    Owned -->|yes| Delete["delete backend id"]
-    Owned -->|no| Retain["Leave attached backend"]
+    Agent["Agent filesystem and execute tools"] --> Backend["BaseSandbox"]
+    Backend --> Exec["Provider execute"]
+    Backend --> Transfer["Provider upload and download"]
+    Exec --> Derived["list read grep glob edit delete"]
+    Transfer --> Write["write and large edit payloads"]
 ```
 
-*The factory deletes a new resource, but never an attached one.*
+*The common backend derives agent-facing operations from provider command execution and byte transfer.*
 
-A setup file is read on the host after acquisition. `${VAR}` expansion uses dcode's active workspace environment—not the server process environment—and the resulting script executes inside the sandbox as `bash -c`. A missing/unreadable setup file, an execution exception, or a nonzero exit prevents the context body from running. Once a fresh backend has been acquired, the `finally` path attempts deletion after setup failure, caller failure, or normal exit. Cleanup errors are reported but do not mask the original exception. Supplying `sandbox_id` changes this ownership rule: the factory attaches and does not delete the supplied resource, including after setup failure.
+### Derived behavior and operational assumptions
 
-For the server runtime, dcode enters this context in a worker thread and stores the context for the process lifetime; it registers an `atexit` close after successful startup. If startup is cancelled after a context has entered, the cancellation path closes that context before re-raising cancellation, avoiding a factory-owned sandbox leak. A configured sandbox creation failure is surfaced as startup failure rather than silently replacing the requested backend.
+`execute_with_offload()` is opt-in. A backend that sets `enable_capture_offload=True` runs a capture wrapper: oversized combined output remains at a requested sandbox path while a preview and the original command exit code return. The default is disabled because the wrapper assumes a compatible shell and coreutils; disabled backends run the original command unwrapped so middleware can apply generic handling.
 
-## Daytona: provisioning and command boundaries
+`read()` runs a server-side pagination script. It returns UTF-8 text by line window or base64 data for non-UTF-8 files, caps rendered text at 500 KiB, and reports malformed server output as a structured read error. `write()` first performs a parent-directory preflight and then uploads UTF-8 bytes; this intentionally has a two-call time-of-check/time-of-use window. An edit rejects an empty `old_string`; it uses an inline server-side replacement through 50,000 combined bytes, otherwise transfers randomized temporary old/new payload files and replaces in the sandbox. Delete probes then invokes recursive `rm -rf`, so it can reach—and partially remove—whatever the underlying execute authority can reach.
 
-The built-in dcode Daytona provider creates a Daytona client from the API key and optional `DAYTONA_API_URL`, then creates a fresh sandbox. It does **not** currently implement `sandbox_id` attachment, even though generic provider metadata can otherwise advertise that capability. Startup polls `echo ready` every two seconds up to its `timeout`; if readiness never succeeds, it best-effort deletes the new sandbox before raising. For snapshots, `DAYTONA_SANDBOX_SNAPSHOT_ID` wins; otherwise an explicit `snapshot` overrides `DAYTONA_SANDBOX_SNAPSHOT_NAME`, and a missing named snapshot may be built from `snapshot_image` or the provider default image. A named snapshot that already exists but is not active is rejected rather than rebuilt.
+The derived implementation expects a POSIX-like shell, `python3`, and its command-line utilities. File-tool permission rules and shell quoting are not containment: scope provider credentials, egress, mounts, and resource lifecycle to the workload, and regard recursive delete as privileged.
 
-`DaytonaSandbox` is the partner backend that wraps the created SDK sandbox. It inherits the common `BaseSandbox` filesystem operations and implements command execution with a temporary Daytona process session. `ExecuteResponse` carries combined output, an optional exit code, and a `truncated` marker; callers should use the exit code to distinguish a completed command failure from success.
+## dcode lifecycle and provider adapters
 
-For a finite `execute()` timeout, one monotonic deadline covers session creation, asynchronous command start, status polling, and final-log retrieval. The adapter avoids making a request once fewer than one second remains, caps each request by the remaining time, and limits each polling sleep to that remainder. `timeout=0` is deliberately different: it means wait indefinitely and sends unbounded command-phase requests. The execute-start argument is adjusted for the Daytona SDK's extra five-second HTTP buffer so that a finite effective request stays within the caller's deadline.
+dcode resolves built-in and configured/entry-point providers through its sandbox registry. `create_sandbox()` validates snapshot support and rejects snapshot-plus-existing-ID combinations, creates or attaches the backend, optionally runs a setup script, and deletes only sandboxes it created when the context exits. A server graph holds that context for its process lifetime; missing packages, unsupported configurations, and startup failures are reported as startup errors rather than silently falling back to local execution.
 
-```mermaid
-flowchart TD
-    Begin["execute command"] --> Deadline{"Finite timeout"}
-    Deadline -->|no timeout 0| Create["Create session"]
-    Deadline -->|yes| Budget{"At least one second remains"}
-    Budget -->|no| TimedOut["Return exit 124"]
-    Budget -->|yes| Create
-    Create --> Start["Start async command"]
-    Start --> Poll["Poll status within remaining deadline"]
-    Poll --> Done{"Exit code available"}
-    Done -->|yes| Logs["Read final logs within deadline"]
-    Done -->|no deadline| TimeoutLogs["Try partial logs within shared grace"]
-    Logs --> Result["Return output and exit code"]
-    TimedOut --> Cleanup["Bounded session deletion"]
-    TimeoutLogs --> Cleanup
-    Result --> Cleanup
-    Cleanup --> Finish["Return result"]
-```
+When `create_cli_agent()` receives a sandbox backend, it uses that backend for file operations and `execute` instead of local shell middleware. QuickJS's interpreter is local-mode only: `enable_interpreter=True` with a remote sandbox raises `ValueError`. The built-in registry declares the expected working directories and which providers accept snapshots or existing IDs, but custom providers remain an extension point through configuration or the `deepagents_code.sandbox_providers` entry-point group.
 
-*This is the Daytona adapter's command deadline and cleanup path; it is not a contract for other sandbox adapters.*
+| Adapter | Command behavior | Transfers and provider lifecycle |
+| --- | --- | --- |
+| Daytona | Starts every command in a newly created provider session, polls completion, then combines logs. | Rejects relative transfer paths. dcode creates a sandbox only (not an attach by ID), supports a snapshot ID or a ready named snapshot, and deletes owned sandboxes at context exit. |
+| Modal | Runs `bash -c`, waits for stdout/stderr, and defaults to 30 minutes. | Modal filesystem byte APIs run one path at a time; known filesystem exceptions become per-path errors. dcode can attach by ID or create and readiness-poll a `/workspace` sandbox. |
+| Runloop | Calls `devbox.cmd.exec`, combines stdout/stderr, and defaults to 30 minutes. | File calls delegate individually to the devbox. It can attach or create a devbox and exposes shutdown separately. |
+| Vercel | Starts detached `bash -lc` and waits locally. | Rejects relative paths; reads are per path while valid writes are one provider batch. dcode can attach by ID or create, wait for running status, and stop owned sandboxes. |
 
-A timeout returns exit code `124` and the timeout message, appending partial stdout/stderr if it can be read. Timeout recovery gives log collection and deletion one shared two-second grace period, with at most one second per cleanup request; exhausted grace skips deletion. The adapter always attempts bounded session deletion once session creation was attempted—including when a creation transport timeout leaves remote creation uncertain. Cleanup failures are logged and do not replace a command result. On normal completion, final logs are retrieved before the session is deleted.
+Daytona applies one command deadline across session creation, command start, polling, and normal log retrieval. A timeout returns exit code `124`; partial-log recovery and session deletion share a two-second best-effort grace period. Cleanup is still attempted after a request timeout because it does not prove the provider failed to create the session.
 
-Daytona file transfers require absolute paths: invalid relative inputs get the standardized `invalid_path` error without an SDK request. Downloads preserve input order and map missing Daytona content to `file_not_found`; uploads return one response per input. These transfer rules and the command deadline behavior are specific to `langchain-daytona`.
+Vercel implements a local wait timeout because SDK `wait()` lacks native timeout/cancellation. On expiry it tries to kill the detached command and returns `124`; a failed kill is logged because work may continue and incur cost. If a completed command's log fetch fails, the exit code is retained with unavailable output. Combined output is truncated at 100,000 characters. A failed batched write assigns the mapped provider error to each valid request in that batch; unrecognized provider errors are surfaced rather than guessed as missing files.
 
-## Installation and optional package boundary
+Runloop turns an absent requested devbox into `KeyError`. For a new devbox, selection is `RUNLOOP_SANDBOX_BLUEPRINT_ID`, then explicit `snapshot`, then `RUNLOOP_SANDBOX_BLUEPRINT_NAME`; otherwise it creates an empty devbox. A named blueprint is built only when absent; a same-name blueprint that is not ready fails rather than being rebuilt.
 
-The six curated external adapters—AgentCore, Daytona, Modal, OpenShell, Runloop, and Vercel—are optional `deepagents-code` extras, collectively available through `deepagents-code[all-sandboxes]`. `langsmith[sandbox]` is a regular dcode dependency. The compatibility `deepagents-code[quickjs]` extra intentionally remains empty because QuickJS is already a normal dependency and is middleware rather than a remote sandbox adapter. Missing optional provider imports produce provider-specific installation guidance.
+## Talon consumes dcode provisioning, but owns routing
 
-In particular, the `openshell` extra installs `langchain-nvidia-openshell>=0.1.1`. dcode's local development source mappings point at the Daytona, Modal, QuickJS, Runloop, and Vercel partner directories; they do not turn those packages into dcode-owned code or add an OpenShell checkout.
+Talon's opt-in `DEEPAGENTS_TALON_SANDBOX` path imports dcode's `create_sandbox()` and working-directory registry only when sandboxing is enabled. An attached ID is preserved, while an owned sandbox is closed at host shutdown. A startup error becomes `SandboxStartupError`; Talon does not switch to host execution.
 
-The checked-in Daytona, Modal, Runloop, and Vercel adapters are separate partner distributions. Each depends on Deep Agents and its respective provider SDK and owns its own version, environment, `pyproject.toml`, `Makefile`, and tests. dcode's curated names provide discovery, optional-install packaging, parameter forwarding, and lifecycle policy—not ownership of the adapter implementation. A third-party package can extend the registry by publishing an entry point in `deepagents_code.sandbox_providers`; an operator can instead use a configured `class_path` for an internal or local provider.
+Talon then constructs a `CompositeBackend` whose default, including every `execute` call, is the remote sandbox. It deliberately routes only assistant `skills/`, `memory/`, and `/blobs/` to host `FilesystemBackend` instances: this keeps operator state such as `tools.json` out of the sandboxed agent's default reach and allows blobs to outlive a recreated sandbox. This is a consumption boundary, not a claim that MCP tools, channel transport, or all host-side processing are sandboxed; see [Talon Runtime Integration](talon.md).
 
-## Operating and changing integrations
+## QuickJS is not a remote backend
 
-- Use `--sandbox <provider>` to choose a provider, or bare `--sandbox` only when `[sandboxes].default` is configured. Unknown providers and unsupported snapshot options are rejected before normal startup. ID support is provider-specific: the Daytona provider currently raises `NotImplementedError` if an ID is passed.
-- Treat provider metadata as declarations that drive dcode validation and UX, not proof that the provider enforces a security property. Verify provider-specific identity, credential, network, retention, timeout, cancellation, and isolation behavior separately.
-- Preserve the factory's ownership boundary when adding a provider: only fresh factory-created resources may be deleted. Ensure setup failures take the same cleanup path.
-- Do not generalize Daytona's `124` timeout result, deadline accounting, polling policy, or shared cleanup grace to another adapter without implementing and testing them there.
-- The focused dcode unit tests cover registry precedence, entry-point metadata fallback, malformed configuration, snapshot validation, setup failure, attachment ownership, and cleanup error reporting. Daytona unit tests additionally cover fixed and adaptive polling, finite versus unlimited command requests, deadline-bounded requests, partial-output recovery, cleanup failure, and shared cleanup grace. The optional integration suites exercise real creation, command execution, file transfer, and filesystem operations; they are skipped in the release pipeline and some error-path cases remain explicitly skipped pending provider support.
-- For repository work on an adapter, follow the partner-package guidance: adding a partner also requires its independent release and CI wiring, including sandbox credential/integration-test surfaces where applicable.
+`CodeInterpreterMiddleware` exposes a JavaScript `eval` tool and assigns a QuickJS worker/runtime/context slot per LangGraph thread, preventing globals from one thread leaking to another. Its persistence modes are `thread` (across turns), `turn` (within a turn), and `call` (fresh per evaluation). Thread snapshots are stored as full anchors or `bsdiff` patches; an optional HMAC binds reconstructed snapshot bytes to the thread ID and rejects a missing or invalid signature before restore.
 
-See [Development](/openwiki/operations/development.md) for repository workflows and [Run a dcode session](/openwiki/workflows/run-dcode-session.md) for the end-user session path.
+QuickJS starts with no filesystem authority. When `fs` is enabled, its asynchronous Node-style bridge calls backend operations directly for text reads, writes, directory listing, access, and deletion. It bypasses `FilesystemMiddleware` permission rules, `create_deep_agent` permissions, and `interrupt_on`, so it receives all reach of the selected backend.
+
+Programmatic tool calling exposes only an explicit allowlist as `tools.<camelCaseName>()`, excludes the evaluator itself, and reserves `task` for the dedicated top-level subagent bridge. Tool calls run through the REPL rather than normal `ToolNode`, so per-tool HITL does not apply. The per-evaluation `max_ptc_calls` budget defaults to 256; setting it to `None` permits unbounded host-call loops. Likewise, `task()` dispatch happens inside the approved eval and uses a per-REPL concurrency semaphore, not a process-wide quota.
+
+## Focused verification
+
+For a base-contract change, begin with sandbox backend tests that cover paginated/binary reads, malformed output, glob/grep bounds, preflight failure, large-edit temporary transfers, line endings, and capture result preservation. Provider regressions should cover Daytona deadline cleanup, Modal per-file mappings, Runloop attach/blueprint resolution, and Vercel timeout/kill, unavailable logs, output truncation, and batch-write failures.
+
+For consumption changes, test dcode registry/factory lifecycle and the remote-agent versus interpreter exclusion; test Talon's sandbox session handoff, owned-versus-attached cleanup, and host-route isolation. QuickJS tests should cover slot lifecycle, persistence/signature rejection, filesystem bridge behavior, PTC budgets, and subagent dispatch/replay. See [Repository Quickstart](../quickstart.md) for package-local test routing.

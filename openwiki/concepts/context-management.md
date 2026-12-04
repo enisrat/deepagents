@@ -1,120 +1,97 @@
 ---
-type: context-management concept
-title: Context Management and Offload
-description: Deep Agents summarizes long conversations without destructively replacing checkpoint history, and supports model-initiated manual compaction. Deep Agents Code adds server-owned offload, archive lifecycle controls, prompt-cache-aware idle compaction, and protected machine-managed memory.
-tags: [context-management, summarization, compaction, offload, persistence, memory-guard]
+type: context management concept
+title: Context Management
+description: How Deep Agents compacts model-visible history without deleting raw state, preserves evicted history when possible, and defines what an isolated or forked subagent receives.
+tags: [deepagents, context-management, summarization, compaction, subagents, forks]
 verified:
   - by: openwiki/0.4.2
-    at: 2026-10-23T08:06:06.503Z
+    at: 2026-11-14T08:03:44.053Z
 sources:
-  - id: openwiki-source-fdf5afeb1dd1d11652374e88
-    resource: repo://libs/code/deepagents_code/app.py
-  - id: openwiki-source-2fb89d2b59c886d0cb3ee3ea
-    resource: repo://libs/code/deepagents_code/config_manifest.py
-  - id: openwiki-source-528731d4c0ef5dde5cf54f4c
-    resource: repo://libs/code/deepagents_code/memory_guard.py
-  - id: openwiki-source-ea1089f0d7536fbc96c64866
-    resource: repo://libs/code/deepagents_code/offload_api.py
-  - id: openwiki-source-c100a7d2ff8c43af8ad1b816
-    resource: repo://libs/code/deepagents_code/offload_middleware.py
-  - id: openwiki-source-9b6cab59e92c8914079f0f53
-    resource: repo://libs/code/deepagents_code/offload.py
+  - id: openwiki-source-0fc0e47059e4d07e23e50be2
+    resource: repo://libs/deepagents/deepagents/graph.py
+  - id: openwiki-source-114a1c7a58992fa867a94ef0
+    resource: repo://libs/deepagents/deepagents/middleware/subagents.py
   - id: openwiki-source-f763e99e439a1356866a7aa4
     resource: repo://libs/deepagents/deepagents/middleware/summarization.py
-  - id: openwiki-source-69c260914d2dd18b60ad5900
-    resource: repo://libs/deepagents/tests/unit_tests/middleware/test_compact_tool.py
-  - id: openwiki-source-6228ff9cf1d681a771797121
-    resource: repo://libs/deepagents/tests/unit_tests/middleware/test_compaction_recovery.py
-generated: { by: "openwiki/0.4.2", at: "2026-10-23T08:06:06.503Z" }
+  - id: openwiki-source-454da083c2cc29febd156c7e
+    resource: repo://libs/deepagents/tests/unit_tests/middleware/test_subagent_middleware_init.py
+  - id: openwiki-source-6d183faf1a4bc5a5ba451aba
+    resource: repo://libs/deepagents/tests/unit_tests/test_graph.py
+  - id: openwiki-source-ca8183c87e6002c442ee2d62
+    resource: repo://libs/deepagents/tests/unit_tests/test_subagents.py
+generated: { by: "openwiki/0.4.2", at: "2026-11-14T08:03:44.053Z" }
 ---
 
-# Context Management and Offload
+# Context Management
 
-Context management is a **view and retention** problem, not simply message deletion. The SDK's `SummarizationMiddleware` preserves the raw `messages` state and stores a compacting event that determines what the next model call sees. Deep Agents Code (`dcode`) builds on that mechanism with an explicit, server-owned `/offload` operation, durable archives where possible, and guards for machine-managed memory.
+Deep Agents distinguishes **stored state** from the context sent to a model. `messages` remains the raw conversation state; `SummarizationMiddleware` records a private `_summarization_event` that reconstructs a shorter effective history for a request. Delegation has a second boundary: ordinary subagents are isolated, while experimental forks receive a carefully projected continuation of the parent's effective context.
 
-This page distinguishes three decisions that are easy to conflate:
+See [State and Persistence](/openwiki/concepts/state-persistence.md) for checkpoint ownership, [Subagents and Skills](/openwiki/concepts/subagents-skills.md) for the wider delegation model, and [SDK Construction and Execution](/openwiki/architecture/sdk-construction-execution.md) for stack assembly.
 
-- **Automatic SDK compaction** runs when its configured trigger or request budget requires it.
-- **Manual `compact_conversation`** is a model tool and an eligibility gate; it may run before the automatic threshold, but it does not schedule itself.
-- **dcode `/offload`** is an explicit client request executed by the server against a stable checkpoint. Separately, opt-in idle compaction may invoke that operation shortly before a warm prompt cache expires.
+## Compaction is a request-time view
 
-See [State, Checkpoints, and Sessions](/openwiki/concepts/state-persistence.md) for checkpoint ownership, [Middleware Stack](/openwiki/architecture/middleware-stack.md) for ordering, and [Run a dcode Session](/openwiki/workflows/run-dcode-session.md) for operator workflow.
+A `SummarizationEvent` contains a state cutoff, an optional ID for the message at that cutoff, a synthetic summary `HumanMessage`, an optional archive path, and the message count at which it was created. Before a model call, the middleware replaces the evicted prefix with that summary and retains the suffix. It prefers `cutoff_message_id` when that message is still present, so an earlier state edit does not silently shift the boundary. If the event is malformed, the middleware logs it and uses the unmodified messages; if its cutoff is beyond the state list, only the summary remains visible.
+
+When a retained message predates the event's creation boundary, provider-bound reasoning blocks are removed from that message before reuse. This avoids replaying reasoning that is tied to the earlier conversation. Chained compaction translates a cutoff chosen in effective-history coordinates back to raw state coordinates, accounting for the synthetic summary entry.
 
 ```mermaid
 flowchart TD
-    Raw["Raw checkpoint messages"] --> Effective["Summary event builds effective history"]
-    Effective --> Decision{"Automatic trigger or budget"}
-    Decision -->|"no"| Call["Call model"]
-    Decision -->|"yes"| Archive["Append older history to archive"]
-    Archive --> Summary["Create summary and event"]
-    Summary --> Call
-    Call -->|"context overflow"| Retry["Compact or clip tail"]
-    Retry --> Reduced["One smaller retry"]
-    Reduced --> Result["Response or terminal overflow"]
-    Manual["compact_conversation"] --> Effective
-    Offload["dcode /offload"] --> Effective
-    Offload --> Commit["Validate checkpoint then commit event"]
+    Raw["Checkpointed raw messages"] --> Event{"Summarization event"}
+    Event -->|"none"| Full["Send raw messages"]
+    Event -->|"present"| Resolve["Resolve cutoff by message ID or index"]
+    Resolve --> View["Summary plus retained suffix"]
+    View --> Model["Model request"]
+    Raw --> Archive["Optional backend archive"]
 ```
 
-*Compaction changes the model-visible effective history through an event; dcode offload additionally protects the checkpoint commit boundary.*
+*The event changes the model-visible view; it does not itself remove the raw message history.*
 
-## SDK compaction: raw state and effective history
+## Automatic compaction, recovery, and archives
 
-A `SummarizationEvent` records a raw-state `cutoff_index`, a generated summary message, an optional archive path, and (for new events) `created_at_index`. Before a model call, the middleware applies that event as **summary + raw suffix beginning at the cutoff**. This leaves raw checkpoint messages available for persistence and later transformations. A malformed event falls back to raw messages; a cutoff beyond the message list yields the summary alone.
+`SummarizationMiddleware` counts the effective messages together with the system message and tools. It can first shorten oversized `write_file` and `edit_file` arguments in older AI tool calls, leaving the configured recent window unchanged. Compaction then follows configured token, message, or context-fraction triggers and retention settings. `create_summarization_middleware()` derives defaults from a model profile: it uses fraction-based thresholds when `max_input_tokens` is available and conservative fixed defaults otherwise.
 
-Chained compaction must translate the new cutoff from effective-history coordinates back to raw-state coordinates: the earlier event cutoff plus the new effective cutoff minus the synthetic summary position. The session ID is also retained in state, allowing later compactions to append to the same archive.
+For a compaction, the middleware partitions old and retained messages, converts inline `data:` media to deduplicated backend files where possible, offloads the old portion, generates a summary, and returns the model response with state updates for the event and a per-invocation session ID. The session ID is retained on subsequent turns, so archive sections append to one `/conversation_history/{session_id}.md` file. Existing synthetic summary messages are not re-archived. Archive failure is non-fatal: the summary still takes effect, but its `file_path` is `None` and the old content is not recoverable from the backend. Failed media likewise becomes an explicit placeholder rather than being silently omitted.
 
-`created_at_index` addresses a provider protocol concern after a summary replaces earlier conversation. In retained messages that existed when the event was created, the middleware removes provider-bound reasoning content before presenting the effective history. Raw state remains unchanged, and later reasoning remains visible.
+The middleware reserves output-token budget and 5% input headroom when model profile information is available. A recognized provider context overflow triggers compaction/reduction and at most one strictly smaller retry. It rejects an unchanged rejected request or one that still exceeds the local budget with `ContextOverflowError`, rather than repeatedly calling the provider.
 
-### Automatic flow, archive behavior, and overflow recovery
+`SummarizationToolMiddleware` exposes the same mechanism as `compact_conversation`; its factory constructs the engine but registers only the tool layer. To have threshold-based automatic compaction as well, register `SummarizationMiddleware` too (as `create_deep_agent()` normally does). The tool refuses to compact too early, at roughly half the automatic trigger threshold.
 
-For an automatic run, the middleware derives effective history, optionally truncates old `write_file`/`edit_file` tool arguments, evaluates the compaction trigger and budget, then partitions older messages from the retained suffix. It attempts to archive the older portion before generating the summary. An archive write failure is nonfatal to automatic compaction: the event is still written with `file_path=None`, so the summary must not claim the history is recoverable.
+## Delegation: isolate by default, fork deliberately
 
-A recognized context overflow can enter the same recovery path. The middleware reserves output tokens and headroom from a model input limit when available. It may clip the trailing tool-result tail and retry only once; the reduced request must actually be smaller and locally within budget. An unrelated provider error is propagated, and a second recognized overflow becomes terminal `ContextOverflowError` rather than an unbounded retry loop.
+The synchronous `task` tool accepts a declarative `SubAgent` or a caller-owned `CompiledSubAgent`. In the default `isolated` mode, the child receives a filtered state projection but its `messages` are replaced with one `HumanMessage`: the delegated description. This is the safe default when the task description can carry the needed context.
 
-## Manual SDK compaction
+`mode="fork"` is beta and changes the input contract, not the fact that `task` blocks for a local child. Fork preparation drops the parent AI message that contains the currently in-flight tool calls, applies the summary event to create the parent's effective history, and appends a human task message. That message has a preamble explaining that delegation already occurred, optional fork-specific instructions, and the task description. A marker on the child's initial state keeps the real `task` tool available for a matching tool surface, but makes recursive `task`/`atask` calls return a refusal.
 
-`SummarizationToolMiddleware` registers `compact_conversation` and delegates to a configured `SummarizationMiddleware`. It deliberately never performs background compaction: it only supplies a normal tool call and, optionally, a system-prompt nudge to help the model discover that tool. Automatic and manual paths share `_summarization_event` and session-ID state, so either path can follow the other.
+```mermaid
+flowchart TD
+    Parent["Parent state"] --> Mode{"Subagent mode"}
+    Mode -->|"isolated"| Fresh["Filtered state plus task-only message"]
+    Mode -->|"fork"| Prepare["Drop spawning tool call"]
+    Prepare --> Effective["Apply summary event"]
+    Effective --> Project{"Child type"}
+    Project -->|"declarative"| Declarative["Keep eligible private state"]
+    Project -->|"compiled"| Compiled["Strip private state"]
+    Fresh --> Run["Invoke child"]
+    Declarative --> Run
+    Compiled --> Run
+    Run --> Result["Correlated ToolMessage and filtered updates"]
+```
 
-The tool has a lower **admission threshold**, not a second automatic threshold. At least one configured trigger clause must reach approximately half the automatic threshold; token and fraction clauses use reported usage metadata, and every threshold inside a dictionary clause must be satisfied. If it is ineligible, or if the calculated cutoff is zero, the tool returns a correlated “nothing to compact” `ToolMessage`.
+*Forking continues the parent's effective conversation, whereas isolation starts the child from the delegated task.*
 
-Once admitted, the tool generates the summary and attempts the archive, then constructs its state update. A `None` archive path is a successful non-recoverable compaction. By contrast, an exception from summary generation or archiving returns a correlated error `ToolMessage` with no summary-event or session-ID update. This makes the checkpoint-side operation atomic even though successful no-archive compaction is allowed.
+A fork is not unrestricted shared state. It always excludes the parent's summary event and session ID (because the event has already been folded into messages), structured response, pinned skills, rubric, and disclosed-skill-tool state. A declarative child can retain other private channels so mirrored middleware rebuilds request-derived state. A compiled runnable is opaque to the SDK, so its fork receives only allowed non-private keys. On return, the boundary filters excluded and private keys as well as values unchanged from child input; the result message carries the task call ID and may include the child checkpoint namespace as a non-model-visible artifact.
 
-## dcode server-owned offload
+## Fork prompt and middleware invariants
 
-In dcode, `/offload` (with `/compact` as a UI alias) is not a client-side mutation of conversation state. The HTTP service locks the thread, rejects active or pending graph work, reads and hydrates the checkpoint, runs the server-bound offload operation, and rechecks the checkpoint identity before committing. If another run advanced the thread while summary generation was underway, dcode discards the completed work and commits no state.
+A declarative fork mirrors the parent's prompt-producing custom middleware. `create_deep_agent()` sets the child graph's `system_prompt` to the already assembled parent prompt, then puts the spec's own `system_prompt` into the task message. This keeps the system prefix—and, when the effective history and tools also match, its provider prompt cache—reusable. The fork's custom middleware combines inherited parent middleware and spec middleware by `.name`; a spec entry with the same name replaces the parent entry in place.
 
-The commit boundary is deliberately narrow: a server-owned offload may write the summary event, summary session ID, and cost channels, but never `messages`. This avoids an offload request clobbering message updates that belong to a concurrent graph run. Cancellation is deferred until a commit in progress settles, so the result is not left ambiguous merely because the HTTP request was cancelled.
+Forks cannot set the declarative `skills` field, because that would make their skill sources diverge. A caller can nevertheless provide a `SkillsMiddleware` in the spec middleware and replace the inherited skills slot. Similarly, middleware that rewrites the inherited system prompt or changes tools can break request-prefix identity and give up cache reuse. Treat that as an intentional performance and cost tradeoff, not transparent inheritance.
 
-Forced offload plans the summary first and stages a reversible archive append. The append captures the prior archive content so it can be rolled back if the archive write does not settle. dcode also avoids paying for a degenerate chained compaction that cannot advance its raw cutoff. Like SDK automatic compaction, an archive failure can still produce a useful summary event with no archive path; the returned status reports that distinction.
+## Safe configuration and focused tests
 
-`CLICompactionMiddleware` retains the SDK's model-initiated `compact_conversation` behavior while adding dcode's hook-aware automatic and forced paths. Its asynchronous automatic and manual paths serialize archive append cycles per session ID. A `PreCompact` hook can veto automatic compaction, including the fallback following a provider context overflow.
+- Use `isolated` unless the child genuinely needs the parent conversation. Forks are experimental, cannot declare `skills`, and must not be used to form recursive task trees.
+- Treat `_summarization_event` and `_summarization_session_id` as middleware-private state. Do not copy them into a child or mutate raw history merely to reproduce a compacted view.
+- A successful summary with `file_path=None` is still a compaction; it is not an archived recovery point. Monitor backend warnings if recovery history matters.
+- Keep a fork's prompt-producing middleware and tools aligned with its parent if prompt-cache reuse is operationally important.
 
-## Archive persistence and retention
-
-In local mode, offload history normally uses `conversation_history` below `DEEPAGENTS_HOME` (default `~/.deepagents`). The directory is hardened to current-user access and probed for writability. If the persistent location cannot be used, dcode chooses hardened temporary storage and exposes that it is ephemeral; archive paths may therefore not survive restart. Server or sandbox archives instead belong to their backend.
-
-`history.retention_days` controls the archive sweep through the standard configuration resolution path; zero disables it. The sweep only deletes expired regular `.md` children directly under the archive directory, tolerates failures by returning zero, and checks a file descriptor immediately before unlinking to reduce a race with archive refresh. Thread deletion performs best-effort cleanup of its archive and source-owned handoff snapshots, while rejecting a thread ID that would escape the archive directory.
-
-## Cache-aware idle offload is separate from context thresholds
-
-`history.idle_compaction_tokens` defaults to disabled. When a positive threshold is configured, the TUI considers automatic idle offload only for exact (not approximate) context usage at or above that threshold, on a remote agent, while the UI is quiescent. It reserves at most one operation for each thread and cache-expiry window.
-
-The scheduling window is the last 20% of known prompt-cache retention, capped at 120 seconds. The UI declines to start if there is active work, pending input, typing, a modal, reconciliation, or other competing activity. These guards prevent a cache-maintenance cost optimization from racing an interactive turn; normal automatic summarization and manual compaction keep their own SDK-trigger semantics.
-
-## Protected machine-managed memory
-
-`ManagedMemoryGuardMiddleware` protects marker-delimited onboarding-name content in configured memory files. It intercepts `write_file`, `edit_file`, and `delete` calls targeting those resolved paths. An edit that changes the managed block keeps unrelated edits where possible, restores the prior block, and returns an error so the model does not interpret the mutation as successful. If restoration fails, it still returns an error rather than failing silently.
-
-Deletion is rejected before the tool runs when the guarded file contains the managed block, or when an existing guarded file cannot be inspected. The latter is deliberately fail-closed: a missing file has nothing to protect, but an unreadable existing file must not be irreversibly deleted on an assumption that it lacks protected content.
-
-## Operational guidance and focused tests
-
-1. Treat raw checkpoint messages, summary events, and archive files as separate persistence layers. Do not replace raw messages merely because the effective history is shorter.
-2. Distinguish a successful compaction without recoverable archive (`file_path=None`) from an exception that must leave no event update.
-3. Configure `history.retention_days` for archive sensitivity and lifetime; regard temporary fallback storage as nonpersistent.
-4. Do not change the server-owned offload allowlist to include `messages` without redesigning its checkpoint concurrency guarantees.
-5. Enable idle compaction only when its summary cost is justified by warm prompt-cache retention; it is not an automatic SDK context threshold.
-6. Keep protected-memory markers and guard placement aligned with the files that onboarding manages.
-
-Focused coverage in `test_compact_tool.py` verifies event construction, chained cutoff translation, eligibility, no-archive success, and exception atomicity. `test_cache_expiry.py` exercises cache-expiry UI behavior; the idle scheduler itself requires the final-cache-window, exact-token, reservation, and quiescence guards. The offload implementation encodes the complementary server-side checkpoint and archive rollback invariants, while `memory_guard.py` makes protected-memory failures visible rather than silent.
+`test_fork_payload.py` serializes real Anthropic and OpenAI fork requests and verifies system/tool-prefix identity, task-delivered instructions, and history shape. `test_subagent_middleware_init.py` covers fork prompt placement, dangling spawning-call removal, cache-sensitive tool ordering, skills rejection, and nested-delegation refusal. `test_compact_tool.py` exercises event application and the `compact_conversation` tool; `test_summarization_middleware.py` covers cutoff handling and effective-history behavior.

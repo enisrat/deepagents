@@ -1,242 +1,300 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:a0396cd8b21a20eca8ce3042229a0f670f26c4cc06efd8ace97d226fa9d4d505",
+  "pageVersion": "sha256:fd3ee224b81abe2b3de0dc06de4eab770a81b41ffbd155b2753f8396f9aea3fb",
   "claims": [
     {
-      "id": "claim_015da03d55b2487a997c98855e97a7f2",
-      "statement": "dcode resolves sandbox providers with configuration over entry point over built-in precedence, uses metadata for working-directory, installation, capability, and dependency-probe information, validates snapshot use before acquisition, and cleans up only resources created by its factory.",
+      "id": "claim_f06365fc28884b31826be249c9550a2d",
+      "statement": "The optional partner distributions currently publish distinct compatibility contracts: Daytona 0.0.9, Modal 0.0.8, Runloop 0.0.7, and Vercel Sandbox 0.0.2 all require Python >=3.11,<4.0 and Deep Agents >=0.7.44,<0.8.0, while their provider SDK requirements respectively are daytona>=0.197.0,<1, modal>=1.5.3, unbounded runloop-api-client, and vercel>=0.5.9.",
       "evidence": [
         {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_factory.py",
-          "version": "repo-file-v1:sha256:c14ddaca8d757c8f115262a8a96827ec237f3e1036d936915b83393ab17b2295"
+          "resource": "repo://libs/partners/daytona/pyproject.toml#L22-L27",
+          "version": "repo-lines-v1:sha256:c91321cfd89b30357b20c8838ca828d0769fdede10e4d70d43f78449b39e8ec0:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWMwYjc1OThjMmJmMzg1NzgyMmIwZDMwODZmZmVmYTQ3ZDBkZTA5MTUwODRmNjdkY2YzNGRmMmNkZGI4OGNjNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk0MTZlMDlmNzhiYTMxNmMwMzI1NjgyMTNiODU1ZWU3NTZlNDE1NjVkOTE4ZjA5NTE5YzgxZmQ2MjBmNDA2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzBlM2JkZDc0YWJkOGViYjVjMDMyNTNkNGZmNTA2ZmNhZmNjYWExZDkyMDVlMWQxZmMzMzUzOGY2MTViMTI1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmI5ZjUwN2E5Y2FiMjFhN2UyNWUzN2JkY2Y5MDQ4Mzc4YmRhNzVhZGY2M2Q4OWZjOGY5ZjQzMjgzY2E2MWFlYyJ9"
         },
         {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_provider.py",
-          "version": "repo-file-v1:sha256:f4592034359301ee4d28a5602f5a1ed0126d37f589773b2c040d5a7c798c8468"
+          "resource": "repo://libs/partners/modal/pyproject.toml#L22-L27",
+          "version": "repo-lines-v1:sha256:979104a4369fdbf87d4d635b96a3a5e582718f5c3d071980769b887634cf5374:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjA2MWYwYjc0ZTQ2NmE3NThkNDNhOGViZmEzNzQ4NjE3ZGRhY2FkYTExNWNmMGQ1NTJjOTRmNGZjNGRmN2M3MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk0MTZlMDlmNzhiYTMxNmMwMzI1NjgyMTNiODU1ZWU3NTZlNDE1NjVkOTE4ZjA5NTE5YzgxZmQ2MjBmNDA2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzBlM2JkZDc0YWJkOGViYjVjMDMyNTNkNGZmNTA2ZmNhZmNjYWExZDkyMDVlMWQxZmMzMzUzOGY2MTViMTI1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjUxYTcwZGZhM2EyNWZjZWNmZjhjZWFiZDEzZjA2YTVhZTg1YTdhZDYwOTUzZTQxOTYxYTQ3NzBkYzJmNmY5NiJ9"
         },
         {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_registry.py",
-          "version": "repo-file-v1:sha256:83f3f2d59825dce470dc846631dda649a494b16397de512f418c4f2b982a92c2"
+          "resource": "repo://libs/partners/runloop/pyproject.toml#L22-L27",
+          "version": "repo-lines-v1:sha256:5e9e9cad1d5f12bd64e21bffb20630a4c8524a6b4ef521714a2729dda59e5960:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjIwMWIwZTE2ZDEwMjZjNTUyOTRjNzA5ZmVjNjAyMWEzMjU4M2JmMjIzOTNmMTdlM2Q2YTY5ZWE3MDMwN2Y5ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk0MTZlMDlmNzhiYTMxNmMwMzI1NjgyMTNiODU1ZWU3NTZlNDE1NjVkOTE4ZjA5NTE5YzgxZmQ2MjBmNDA2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzBlM2JkZDc0YWJkOGViYjVjMDMyNTNkNGZmNTA2ZmNhZmNjYWExZDkyMDVlMWQxZmMzMzUzOGY2MTViMTI1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzcwNTM1Yjk0NGZjYWRiZWZjMjk1MTk5MzQ1NDcwMDc1MTIzMGE2NTNkYjQyOTY1YzJkZjM0ZTlmZDkwOTM0YSJ9"
         },
         {
-          "resource": "repo://libs/code/tests/unit_tests/test_sandbox_factory.py",
-          "version": "repo-file-v1:sha256:918b9aa0cfb5b6000e776a3b5ae4230f6e677e17a21dafdab68d7f2945ed7c1a"
-        },
-        {
-          "resource": "repo://libs/code/tests/unit_tests/test_sandbox_registry.py",
-          "version": "repo-file-v1:sha256:b54aaced86c83d4cf43726caae19d49f94df43886c449173f321452582392223"
+          "resource": "repo://libs/partners/vercel/pyproject.toml#L22-L27",
+          "version": "repo-lines-v1:sha256:b5890ce8cb3fea61640128b94f0fc966c0ef9a63725e504a4290ea6866d32b3b:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2Q2NTQ3N2Y3MGVhMjEyZWFjNjFlZWZjZDAzNTM3ZjI1OTkzMWZmMTE3NDE0NzAxMmI3ZGE3M2FjMDRlZWRhYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk0MTZlMDlmNzhiYTMxNmMwMzI1NjgyMTNiODU1ZWU3NTZlNDE1NjVkOTE4ZjA5NTE5YzgxZmQ2MjBmNDA2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzBlM2JkZDc0YWJkOGViYjVjMDMyNTNkNGZmNTA2ZmNhZmNjYWExZDkyMDVlMWQxZmMzMzUzOGY2MTViMTI1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmQ3MWM3MWM3MGFiYjEwMjY0OWI3YTNkOTI5MTlhZjM1OTFmZTQ5MTVmYjc2MDZhYjdkM2JkZDMwMWI5NjQ4OSJ9"
         }
       ]
     },
     {
-      "id": "claim_30e7a6ab546449b291ddfa72f975d8c2",
-      "statement": "dcode keeps six curated external sandbox adapters optional behind provider-specific extras and all-sandboxes, while LangSmith sandbox support and QuickJS are normal dependencies; its empty quickjs extra is retained for backwards-compatible installation commands.",
+      "id": "claim_7cc4d13be8b74f7b8fe0c90bf48e8346",
+      "statement": "DaytonaSandbox isolates each command in a newly created Daytona session and deletes that session in finally; a bounded command deadline produces exit code 124, attempts partial-log recovery, and shares a two-second best-effort cleanup budget with session deletion.",
       "evidence": [
         {
-          "resource": "repo://libs/code/pyproject.toml",
-          "version": "repo-file-v1:sha256:0914b62b0001bee2dd070011f2fe40759bcf3cbe2f97a7ab715a4602044790fd"
-        },
-        {
-          "resource": "repo://libs/code/pyproject.toml#L138-L152",
-          "version": "repo-lines-v1:sha256:a5d479a94b4dd4afe6ff797300ca3e39cb5ad0f3fdad623cc36fe0224f2255a0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2NTFlNGY1ZWJhMmRiOTZiOGE2MTA5ZjIwNzM5MzM5MTUwYWRmN2ExM2NiYjI4ZTRjZjVjOTVlNDhhNTc2ZjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5NzZkNzEzNWEzZWZmYzg1ZmNmMWQxZWEwODJiZWVhYzY2MDRkN2Y0ZDcwOTcwMTdiOWFjNzYxNGMyZTNmMzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjNGMzMmNiNDRiYjJkNGU3OTFkMTcyMTgyZWJkMWViY2NmMThlY2FkMGM5Mjk1NWU5YWQwYjFjYjM1NDIyMTUifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_b5dd0039eb5f4f5a9aa1157f7e5fbf9a",
-      "statement": "The dcode factory runs setup files inside the acquired sandbox after expanding variables from the active workspace environment, merges configured provider parameters before explicit parameters, and reports cleanup failures without masking the initiating exception.",
-      "evidence": [
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_factory.py#L138-L182",
-          "version": "repo-lines-v1:sha256:f16561fc1975a3fd0de72b069b3fa9aba0160638067270526498d0dfcc4b94f7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhOTM5ZWM4ZWJiNjE2NWMxNmE0NjBhNzIyOTYwYzYwNzBlNDE2NzQzODExYTg0ODY2YzU4MGVhOTQxZjViYTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxMDM0ODFjNTdkMGYwZGMwZjc2Y2QyY2M4YjM2MDRjNGU4Mjk2ZGE0MTIyYWRkMTllODE3NDVkYzdlMzMxYTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0YWMyMDlkNjcyODM2YTRjM2RkMGVjZWQxMmRjMGU2YjZmNzhkMzgxZmY1MTY4YjdjMDdhODQ3NWRhMTlhMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkYWQwMzExYWIzMTU3NjI3Y2ZjY2NmZmEzYmVhOWI1M2UyYTkyZGIzZWM0MmQwZGMwMzU2MTc4YzczYzE5MGEifQ"
-        },
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_factory.py#L44-L83",
-          "version": "repo-lines-v1:sha256:c7f1c5e190e6fce94d35e9f77bdfe2acffcb46fe81f86878a1fddc3b8fb7ae2e:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3YzE5ZjMyMjU2MDA1ZDE0ZmRiMjMwMmE0MTc0NDMzYjlkNDQwNTNhZTRiYTRjNmFmZWU1ZTNiNTUwNTU1YWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1MTRiNzdjN2M1M2NjZjZmYWU1YzJjZTRjZTZhZGNkODkzZGFmNGY1ZDM3YzA2M2Q3MzBhMjc1ZWQwMTcxYWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdhMzJlZTg3YzQ4NjlmZDQ4ZDk0NDVkMzJhZTE2MmRmNTQ5MmY5YmJhMWJmZWEzYzZiOTc0NTEwYjIzOGViNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc5N2I4YTg4ZTYzYTY2NGQwM2U1NzU2YWJjOGJhMTkwYTcyZWRjNDU1OTMwN2YzYWZiNDJhNzFhZjNjYzMxNzEifQ"
-        },
-        {
-          "resource": "repo://libs/code/tests/unit_tests/test_sandbox_factory.py#L90-L191",
-          "version": "repo-lines-v1:sha256:72e3780a5a5f09b7946da205408081b601a52b0a439dbafe08c1d32e7211ab1b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI5ODRhMDEzYmM2YTg0YzM5ZGJlYWZmNDU0Nzg3MzdlOTIxM2RjYjIwNTViNjQ0ZGJhMTQ2ODc2NTlkYjA3NDk4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJhYmMzMDNjZjI5NzI3MmZiZjMxYTM2YTYyNDRiMGJjMjY1Njg0ZmVhMTY5Mzg0YjUzZTNlMDE0N2I3NTAwOGQ0IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJmMzZmZjIxODUwYTBlNjRjMDEyMjIwNTFiOWZiMjk5MWFhZjZiYWI1ZjIyM2Y1ZmFhYjg0YmYyYzUzMTU0NTVjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1NjgwYjBmMjkyOGFjMGRiZjNkZDRhMzFkNWMxNmU5MTk4YTI5YTYwODZkMzljZmI1N2MyMGY2MGJlMzNhNjVkIn0"
-        }
-      ]
-    },
-    {
-      "id": "claim_92d282388a7c49fda29f510403a1cd80",
-      "statement": "Configured sandbox provider class paths are trusted operator configuration because loading them imports arbitrary Python; configured defaults do not enable sandbox mode unless the caller explicitly opts in.",
-      "evidence": [
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_config.py#L49-L75",
-          "version": "repo-lines-v1:sha256:5e78d9ae8d1334c8670ec7290e3fe48add48ff298087ee539a64dbc77c287ed0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4NDJiYWY2ZDU0MjhmZDRhMDExMWNlMTc4MTY3ZjlhOTk1MDA5ODQ2YjBjNzJjYzA0YjQ1YzM5NDdiOTg4YjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiYzUwN2VhMjVmZDZiODIyYmIzZGZiNGU5NzYyYWE1ODliN2U2OTcwZGUyOWU5YmFkYTJkZTRiNmIxNTI5NWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZkYjI4Yzk1ZTQ0ODE2MmYyN2IzYWM1NjY5ZThmMjU0NTllMjkyMzViZTIyOTFhZGMyNzEzMzkzYzQ3YzAxNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwY2UzZjI0YWI0N2MyZjVhOWQzMzdmMzc3ZWQ4NTczZmE1NjU4NDA3NjQwMmYxYWYwNTRhM2RlZDYxOTQ2MmYifQ"
-        },
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_config.py#L86-L102",
-          "version": "repo-lines-v1:sha256:d4e718a82f6ed46d0d29ace354a8b62f6644ddbecded7ed0dd9f73f7c80ea0df:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzYzk5ZDE5ZmZkNDNkMjQ2NzQzYjFhNmM4OWY0MTFjMDE0ZDk5ZWVlOWUxYWI1YTBjN2VjNGU4NjM3Yzc2NTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2Y2UxOTdkMTllNWIwNWJkYjUxODU0NDIzZDYwNTM5NGJlMDVlZjVmYmI1Y2QzMmYwNjgyZTVjMGY0Mzc3YWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU2MjQyMzY2MjM1OWFlNzU2N2IyM2JiMjk5Y2MyZTAzMjRlNDE2Njg0ZmQ0YzJlMWZhZTdmYmMyYjI4NmU0M2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY2MTQ1OTE4NDg0ZWJmM2RlZWFiOWIwZTZhNTQzMzU2OTQ4ODk0NDU0NzFhM2JhOGI1YjY0YTI2NjVkNGNiN2UifQ"
-        },
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_registry.py#L266-L302",
-          "version": "repo-lines-v1:sha256:fbb84fc638a469c02be11d740f873d2ff1e6a654eae525263ed9d2c9d1f778c7:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4ZGQ2Y2E4ZmVhNTRmZWZlNDcyNTVjNjZhMTI1NmEzNDFjNmRhZTM4N2QwMzJhZThhYjgxMWZlMDU4MGU3MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2MWUzYmZlZjJjZDZhZjhhZTUyYmYxYzNiYjllM2NiYTViYmYwZDI4ZDg1MTBlM2YzYWFjZGI2MWM4ZGJhNWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmZjcwYTM5ODMyMzk5OTgzMmYyMmUyNTIzMmY3NzQ0YzFhOWQxYzE0OTNjZGE2OTIwYTQzOGIwODk5ZmMyMjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUzZWFlNGQ2NzhlM2UzZDE5ODI2ZDcwYjBkMDllNDRjMDA1YWFmYjYxOTBjYTZiMzBkYmRkZGZjMzU5ZmM1NDYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_89e6e182643149d8bef67924fe4743df",
-      "statement": "Partner packages are independently versioned and each owns its environment, `pyproject.toml`, `Makefile`, and tests, rather than being owned by dcode's curated provider registry.",
-      "evidence": [
-        {
-          "resource": "repo://libs/partners/AGENTS.md#L1-L4",
-          "version": "repo-lines-v1:sha256:e7e53ba9ca73fd6da3f71724a0daddeb0a56f4eec43be993de20c61c0570a09e:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTBjNzNlY2E2NTMzOWUzYTk0MmMzNWJjYzM4YzE3Y2M1MmY4ZjE5OTdiY2M3N2JkNTAyNzUwM2UxYTFlNTA4NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDJiZDU3N2Q3YmY4ZTI3MzI1MmM2YTM0YTY5ZTA0NDRlMjc0NzFhOGVhZmZhMmY1NDdlY2JkOGJjN2ZlYmQ2YyJ9"
-        }
-      ]
-    },
-    {
-      "id": "claim_a5badf87178f4c30a8278f1b8dc7439c",
-      "statement": "dcode's current optional `openshell` extra installs `langchain-nvidia-openshell>=0.1.1` and is included in `all-sandboxes`, while dcode's local editable development mappings cover Daytona, Modal, QuickJS, Runloop, and Vercel but not OpenShell.",
-      "evidence": [
-        {
-          "resource": "repo://libs/code/pyproject.toml#L138-L152",
-          "version": "repo-lines-v1:sha256:c4586b4cde439e822b16cb4b1c4b1775a622c9187c53e86c1e1f49e83ad153a6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxZDNkMjhiMTFhN2RhMTQyM2JlODdlOTZjMTQ3NWJlM2UwMjIxNzA0YjcxZDcxYjMxYzgyZDBlNjg1MTcwMTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2OTIxYTcxYzBkNDU3MGMzODhkNjI5N2IzYjQ5OTJkZjNjMGZkYWIzMjZjYWZhY2E0YjQ4NzE4OGExZDZiMDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwYmMxYmQzMjEyODlkOTI4NDlkYmFmNzMxYTliN2VkYWJiMzE4YmIyYmViMmVhMGE4OWE5MzFlY2RmYmZmMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwZmEzNjJjYjQ5NGE1MWE5YTQ3NTA0Yjk5OTFhYjZmNGVmZWUxODcxZWRiYTY0NDFmYjk1MDA3OTc0OTJjMDgifQ"
-        },
-        {
-          "resource": "repo://libs/code/pyproject.toml#L214-L231",
-          "version": "repo-lines-v1:sha256:c293279f4b75d3efc406156cb3e6b13726ae895d6e7096542bb5dfc62173dfe1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2ZWYwMmIwYTRhYjY4NTNhZTZiMmEyNWIzYjM1OGZlNTgzNzk5N2IzNGVlNDFmOTIyNzY3OWFhMWM5MDFjODciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmNWJhODQyMzAxYmVmMDQ3NzcyODMyMDk1ZTk5ZWIyNTQzNmYxN2MwODZhY2VlYjU1M2IyOGM4MzNkOTMzMjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmZWI3MWU1ODRmY2Y2MTM5ZjE1ODg2ODhjNjQxNzc3NGNmYzkxY2YzYWRjZWJkYTM2MzI2NjViMjRiODcyZTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2ZWYzNzljNWY4MjgwOTA1OGFiZDYwZDBjZWNiNWQ5ZDk1ODBlODI4MWE2MmJiM2Y0MDFhN2FhMTEwZDliY2EifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_81724b019a24452aa6994f59e10700cd",
-      "statement": "The checked-in Daytona, Modal, Runloop, and Vercel sandbox integrations are separate partner distributions that depend on Deep Agents and their respective provider SDKs.",
-      "evidence": [
-        {
-          "resource": "repo://libs/partners/daytona/pyproject.toml#L5-L27",
-          "version": "repo-lines-v1:sha256:71fdecd829f7917f00879b9c1367f0c7ef44579701d6850c614341fd9ce3329c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwMmE4MWMzODM2ZWRlZjJkMGJhMTFkMjM1M2ZiNmRhYmM3NzcxNTBhN2NhODNlYTBkOWU5YTcwMzEzZmVhYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMzdhYWFhYzhhZjRmMGNiYjA4YTcxZjZlNTRjMjhmYjBhNDgxYjdlYWRlZWExMjEzNGM0NzM4NzUzNGU3ZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJiOWY1MDdhOWNhYjIxYTdlMjVlMzdiZGNmOTA0ODM3OGJkYTc1YWRmNjNkODlmYzhmOWY0MzI4M2NhNjFhZWMifQ"
-        },
-        {
-          "resource": "repo://libs/partners/modal/pyproject.toml#L5-L27",
-          "version": "repo-lines-v1:sha256:3fe89d03e84b9d2d59696e0b038a45f301abfe6203750c02d6985ead4a283012:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwMmE4MWMzODM2ZWRlZjJkMGJhMTFkMjM1M2ZiNmRhYmM3NzcxNTBhN2NhODNlYTBkOWU5YTcwMzEzZmVhYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMzdhYWFhYzhhZjRmMGNiYjA4YTcxZjZlNTRjMjhmYjBhNDgxYjdlYWRlZWExMjEzNGM0NzM4NzUzNGU3ZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1MWE3MGRmYTNhMjVmY2VjZmY4Y2VhYmQxM2YwNmE1YWU4NWE3YWQ2MDk1M2U0MTk2MWE0NzcwZGMyZjZmOTYifQ"
-        },
-        {
-          "resource": "repo://libs/partners/runloop/pyproject.toml#L5-L27",
-          "version": "repo-lines-v1:sha256:aad1a1d5c9622050f8954dd68a135965762a7f9e7fbd4d0b4aadd6bddc024ffa:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwMmE4MWMzODM2ZWRlZjJkMGJhMTFkMjM1M2ZiNmRhYmM3NzcxNTBhN2NhODNlYTBkOWU5YTcwMzEzZmVhYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMzdhYWFhYzhhZjRmMGNiYjA4YTcxZjZlNTRjMjhmYjBhNDgxYjdlYWRlZWExMjEzNGM0NzM4NzUzNGU3ZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM3MDUzNWI5NDRmY2FkYmVmYzI5NTE5OTM0NTQ3MDA3NTEyMzBhNjUzZGI0Mjk2NWMyZGYzNGU5ZmQ5MDkzNGEifQ"
-        },
-        {
-          "resource": "repo://libs/partners/vercel/pyproject.toml#L5-L27",
-          "version": "repo-lines-v1:sha256:7b48efe77344eb3ce59751a112cf90cc662a4677d9f9732548bf438c9bc7f653:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwMmE4MWMzODM2ZWRlZjJkMGJhMTFkMjM1M2ZiNmRhYmM3NzcxNTBhN2NhODNlYTBkOWU5YTcwMzEzZmVhYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMzdhYWFhYzhhZjRmMGNiYjA4YTcxZjZlNTRjMjhmYjBhNDgxYjdlYWRlZWExMjEzNGM0NzM4NzUzNGU3ZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkNzFjNzFjNzBhYmIxMDI2NDliN2EzZDkyOTE5YWYzNTkxZmU0OTE1ZmI3NjA2YWI3ZDNiZGQzMDFiOTY0ODkifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_af1f6461b326490bb7af6a64c0ec416e",
-      "statement": "The SandboxProvider contract uses synchronous create/attach and delete operations, with async convenience methods that dispatch those operations to worker threads.",
-      "evidence": [
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_provider.py#L79-L137",
-          "version": "repo-lines-v1:sha256:d2cc85fc571c75c1d31756dd59cdd829090202732c90f7acb44b34be5f637420:eyJzZWxlY3RlZExpbmVDb3VudCI6NTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1NjlmNmRlZDFkZDdlY2I3ZTA1ZGU2ODJkMzQ0OTAzZTUwZTViZjcwMGE4NmNjNjVlODE5NmVlMDhmZjRmNmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3MDdlYjM2NGVmODU0ZTk1MGJhNWM2YzA2YjVkMzcxMGQzNzA1Nzk4MDQ1NmJlZGU0NDAzZDBhMTJiZGIwNTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5MDk3NTUzNzhlMGE0MmE1OWUxNDMxNDMxZTYxZjJlNzVkNTA2YTQzMDM3MzE2Y2FjYWRhNDA1NmM2MjM5MmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_1ae51b2683c34df28775e376ed053c3d",
-      "statement": "The server keeps a successfully opened dcode sandbox context for the process lifetime, closes it at exit, and closes a context that completed startup after caller cancellation to avoid leaking a factory-owned sandbox.",
-      "evidence": [
-        {
-          "resource": "repo://libs/code/deepagents_code/server_graph.py#L491-L540",
-          "version": "repo-lines-v1:sha256:fddaa48979efe23cfbecec758c47d33d28ef07544c47720e08e12bdfd4b6a3d7:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiYTM3NjIyN2JkODNkMzk5ZjUxNWQzOTJiNWVhNzAyOGI0ZjJjZjY0OTM5NDNjY2FhZGJjNzkzMDE2NmM1ZjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZTdjYmQxNjhkMWE2ODMxOWMyOGUzN2E0NzYwNmIyY2FiZjE5OTc1ZTljODJjYjMwMjRiNTlkMGY1NTA4NTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2ZjZjYzJjY2QxNjAyNGRkN2U2ZGNmMDhjNjg5ZmM0MzlmMDg5MzJmNjhkZjQxYTg1ZGE2MTNmZGM3ZTI3NWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMzMGQ5NDc2ZDk3NTUxYTEzZDU3ZmQ0ZjRkZjU0NWI5ZWQ2NzZiZDU1NGYyMjc3M2RlYWI2YTdmOTBlM2FkYzQifQ"
-        },
-        {
-          "resource": "repo://libs/code/deepagents_code/server_graph.py#L80-L103",
-          "version": "repo-lines-v1:sha256:9691f7a72651d72a042fcc194ce1210b899453bff470675bcc8593d5fc041e94:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxNjU4NTdjNzMzOWNjNzAxNTZhYzJhNGU4MTBjOTY2YjJiMzQ5MGQ3MWViMGNhNmE4M2QwY2NjMTUwZTU4OTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzYjIyMzQzZTljNzU1OTIzM2RjNDZkY2VhNTg5OTY1OGY2Yzg2YTczMTRmYTQ2MjA5OGYyOTI4YWY2YWQzZjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNiZWI1MDgzYzA3ODk2MjI2YWVkOWVkMDUzOWQxOGFkNmY2OGEyODE5MDkzODVlZjBmYjY1NTZmM2I5NWMzMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwZWUzNGIyNjUwZmI1MTRiNGYxY2JjNmNkODUyYjhiOGYxOTAwNDQ2ZTgyMTUwYzRmZmUyOTE1N2ZhNzU3YTQifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_4bee933498c549fcb69583d1e7851f09",
-      "statement": "The sandbox integration suites exercise real provider creation, command execution, transfers, and filesystem operations, but are skipped in the release pipeline and leave several provider error-path tests explicitly skipped.",
-      "evidence": [
-        {
-          "resource": "repo://libs/code/tests/integration_tests/test_sandbox_factory.py#L1-L14",
-          "version": "repo-lines-v1:sha256:63e283bb2e55eac6ead63ce187c86806fd11980a893329c61ec76126915d1e11:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4ZDNlZTRhOGY3Y2YwMjQ5YzlkNjFlNTYyNzE5OTU0OTA0OGMyMzk1NjhkZDc2YjEwOTk1MTlmN2MzNGNkOGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUwZWE4NmY5ZTY5M2M3MDQ4NGNhNWIzZWRiYzYyMDk2ODU3MGMwMzQ5ZmZhODdiMjgzMzI5ODFjM2U4MjYyNWUifQ"
-        },
-        {
-          "resource": "repo://libs/code/tests/integration_tests/test_sandbox_factory.py#L46-L193",
-          "version": "repo-lines-v1:sha256:916a6f2ed6865fca4573037d78d7b7dadd7f9ad0c589b577036e9de4b9e3ea9a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQ4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIzMjdjM2I1YjIzMDY2M2RiYjI3NGNmM2FkMjA3ZTFmZWNlYjRmYzViMDQ2YTY2ZTJjYmRlNDYxZjAxYjQ4NjhiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MDc2N2E2ZTA3NmY3ZjcxZGY2ZDUyMzMxZTU2NWVkYTBjY2Q1YmNhMGZhZWUzMzE3MWZkYWRlYjdmMjQyNDlmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0NTQwODgzMDI2NzljZTg3OTQxNTJkZmIzMjRiM2YzZDY5NWI2Yzc4ODMzYzAyYmVhYmYyZWNlZjYwYmNiZDBhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJhNzZlNjRmN2IzYmRlZmRiZDAxNDg3ZmIzYmE5Yzg1ZWM5OTZjZDFmMDc5NTI1ZDJiZjU2NDM5OWQxNTQ0NjA2In0"
-        },
-        {
-          "resource": "repo://libs/code/tests/integration_tests/test_sandbox_operations.py#L1-L18",
-          "version": "repo-lines-v1:sha256:d01b85388e858cd91cd943df5dde74c5beea5397b72fbd23c1ffb09a83983c71:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmNWFjZDcyYTMxZGJiMWM3MWUxOGVkMTM0MGVjOWJlYjcxNDM4ODIxMDlhNmNhMzlhZTc1OThhMmMxZTNjYzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI5YTgwNzUyYjViODc5Yjk5NzQyYTljNDI4YmZjMGI0ZTQ5YjA3YzBhOTIzZjlkZjkyMWJhMzUxNjU5MDY1NTYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_1673839a82a74e75906155877eab1ee6",
-      "statement": "The dcode Daytona provider creates fresh sandboxes, polls readiness until its startup timeout and best-effort deletes a sandbox that never becomes ready; it does not support attachment by `sandbox_id`, and resolves snapshot input with an explicit snapshot ID taking precedence over snapshot names.",
-      "evidence": [
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_factory.py#L490-L587",
-          "version": "repo-lines-v1:sha256:a4ce22a78eb88db55cdb143d04fd94ac91bc1e8835809a70a3188eb43b6be316:eyJzZWxlY3RlZExpbmVDb3VudCI6OTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4MTRjMjc0YTU3NDM2ZDQ1MTJkNGMyM2JlYjJmYzBhNjJkOTk1NTEyODY0M2FlYThlNGYxN2EwZTcwMDZmYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4NTNhMjYwZGE2ODAyYThiNTY3YjE1NjY4N2FmMGVlMDNlYWVkZmQ1ZjdlYjUxMWE1NWE5OWY4ZDNjM2VhYTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5NjAzNmViYTY2MmI0MGUwNTBjNDI0YTJlZjIwNDRiNmQ1NTY0YzVlMmM0YzE3OTk1YmVlZTExYzFhZTA3MDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBlNTUxMDFlZDQ4MTk3MDJjNTBhNGY0OTJiZjBkMDRmZDUzMGFlYTY4Yjc3OTI5YzljYmRhYzI2YzI0NjFkYTcifQ"
-        },
-        {
-          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_factory.py#L589-L599",
-          "version": "repo-lines-v1:sha256:6405bcc322e2faf83a78bcccdc427b43aace43a508c606f9901112b65ae26d8a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4ZmVkOTA0Yzk0YmY1MGI4MzhkMGY1OTRiMWI3NWRlMmIzMjBmMDM2OTI5OWNkN2IzZjY0Yjg3YWU4MmZkNDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmYzhkZmYyZjM2NTFmYTU2NjE0ZDdmODQyMjhhMmE2YjFmN2E1ZTgzOGM4NmFkMzVmMWNjZjhmYTdiNGI0MWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE1ZDE0NGMwMTAwZjc2M2MxNmZmNjYzZDA5Nzk4OGViYmQxNmVmMmQ3MzRlMGM3OWM0MmU2YTVlOWQ3MjRiNzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwOWU5OGZhZGVjZmQwNzMwYzNjMzVjYjBlZjNkNDYwZTNjMTcwOGYzZjY1MDJkY2NlZDI2ZjUyNjJmOTQzYTcifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_54d765cd3370405ca23876ff21447cbe",
-      "statement": "For a finite Daytona command timeout, `DaytonaSandbox` applies one monotonic deadline across session creation, command start, polling, and final-log retrieval; it bounds requests and polling by time remaining, whereas `timeout=0` leaves command-phase requests unbounded.",
-      "evidence": [
-        {
-          "resource": "repo://libs/partners/daytona/langchain_daytona/sandbox.py#L166-L343",
-          "version": "repo-lines-v1:sha256:96ba1eba9c6a1c57dc3f061958ac70cbf72c405cefbf37c7fab0f35d7d69096e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTc4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyNTg4YTEwZmQzZGQ5Yjc5OTM2ZmI5NWEzZmY1ZmIxMjQ4Zjc5NzU3YWNkZWFjNzY0YzM2YmEwYjI0ZGMwZTJkIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3NDI2MTkwZGZmMzY0YzFmYjU0Y2Y5YzYwMDc1YzY1ZTAxM2Y0ZGJjZjM5MzVhZWVhNzExNDNhMGIxYjM1ZDBjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJhNGI0YzhkOGRkNmQ0YmVlMjY2YmMwN2RiNWUxM2U4ZWViMGViZmVkZjkxMWM0MzNmYjBlYTA1NjliNzIxNDA1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJjOGRkY2IxNzFkNTQwZWRjMWY3YTZhNDYzZjdhMjIyMTQyY2Q0YmY0ODMwNjdmMGIzYjM0OTM4MGVhZjg4OGNkIn0"
-        },
-        {
-          "resource": "repo://libs/partners/daytona/langchain_daytona/sandbox.py#L30-L92",
-          "version": "repo-lines-v1:sha256:612cdf354f2187344aebac9d71d748fcf4a4a69eac11ad12299b617a3c594b59:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiNjg1ODJhOWFiZTU5YjVhMGZmMWQzYjI2MThjNDE1NmQyZTFlZmU2YWRjM2QxYmU3MWNlMGFlMjRhMTUwYWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzMTU5NDBmYTZjOWQ0ZWViZGRkMzA2MzFmNTNjMWVjYjJlN2MwZTY5Mzk4MDM2NTFlY2E1OWE0ODIzMjU3Y2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUxOWM2NTdlOTdiMDMyOGJkNTQ5YzdlNjJlMWI3MmI2N2RlZGUzNGRlYjA2MGZiMDMzMzJkZDcxNGIxOTZjOGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlMzQ5Y2I0Y2Q3MDZkMDc4MjJjMGU4MDk4ODM2YjZjZTQ5NTNmMzMyNGI1MDczZmRkZTkzY2VlMjc0MTI4NGQifQ"
-        },
-        {
-          "resource": "repo://libs/partners/daytona/tests/unit_tests/test_import.py#L277-L329",
-          "version": "repo-lines-v1:sha256:0a2f594c8af5716a74637ecd3a34918b9d7534f8b69136e73c92b3579ac8ba0b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZlZTNiZDBiYTA2ODY4MTVkY2IzY2RkNTliMjllZjgxZDJiYjZkOTQyMzk2ZTVlOWEzNjRhZDQyNjI5YzFiZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkNGNjOTg4NDM4ZTMxNzIyYjQ5NDMwMGZjYTA0YjAxMTAyYWJiNjMzYTEzNzRjODk3YzJmZmRlNmIxNmMwZmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzNTExNzY0YmI1MTQ4MjEyZTVmMjhmYzRiOGIwOWU0MTk0NDZiNGI3MzhhMGY5ODI3NTRlMDc5MDUzNTkwNTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyOTczZmY0MDEwMmQ2NjQwNjg2YzYwYTBjOGE2MDA0OTE3OWEyY2QyYjZmNTE3ZmRhYTZiOGY1MzFmM2FiNGEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_484b569a9c1e42c18211e60dc62c7807",
-      "statement": "When a Daytona command times out, the adapter returns exit code 124 and best-effort partial logs, then shares a two-second cleanup budget between log recovery and session deletion; cleanup errors are logged rather than replacing the command result, and deletion is attempted after any session-creation attempt.",
-      "evidence": [
-        {
-          "resource": "repo://libs/partners/daytona/langchain_daytona/sandbox.py#L172-L214",
-          "version": "repo-lines-v1:sha256:e4787b808fa6632672ba7e172660bea974fee6094680992f02ee39d25f16d030:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxOTNkNjhlMjUxZmY3YzVhNzBkMjhkOGJjYzE0YTdlY2MyNzQ4MmE3YTlhMDdmODc1MjRhODIyYjgzYTRhYTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYxMDBmMWJkZWU1YThiMmNiOTk4NmJmNzZhYmYzODA3ODE3Mzk5MmIxYzNlNWU2ZTYwYmIwNmI3ODgyNTFhMzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk2MTQ0MzQxZGU1NTgyOThiYjllZjRkZDUwMTAxNzFiZTY4OGIxMWY1ZTcwYzkxNGQxMWU1NDIxMjNmZjRhOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRjNzM0MjcwZjliNzBjMWU0YjI1Yzg2ODBhYzg0MjY4ZWNhYzBmZjJjMDFiZWQyOTQ0MzdhMGQ1MTZkMWNjZTMifQ"
+          "resource": "repo://libs/partners/daytona/langchain_daytona/sandbox.py#L166-L215",
+          "version": "repo-lines-v1:sha256:c6624c22daf29ede137aea65a51a11086242bfb25459f0c4483d910ce9aef387:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1ODhhMTBmZDNkZDliNzk5MzZmYjk1YTNmZjVmYjEyNDhmNzk3NTdhY2RlYWM3NjRjMzZiYTBiMjRkYzBlMmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE0YjRjOGQ4ZGQ2ZDRiZWUyNjZiYzA3ZGI1ZTEzZThlZWIwZWJmZWRmOTExYzQzM2ZiMGVhMDU2OWI3MjE0MDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhjZGJmYWQ0OWExMzVkMjAwY2IxMmY0MTMxNTE5YjZjYzk3MTEwMGJhOGI1MGMzYmRjYjY1NThkNDM5YmZiNTcifQ"
         },
         {
           "resource": "repo://libs/partners/daytona/langchain_daytona/sandbox.py#L345-L414",
           "version": "repo-lines-v1:sha256:cbd38a0616ac9bbee891ea73b890fc6eb7e08b95780c49e6152626baa67f060b:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzNTVkNTVmNGU1MzY2MTczM2RhYzk0YjE4MTgxNjQzYmZjMTkxODI3YTMwNDIzYWI3MjFhOWQyNmFmZTViNjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3N2IwY2MwMWIxOWU4NjM0ZjU3OTQ2MjA5ZjhlNDZkZTg0YWU0M2NmZWM1YmM5MTQ3ODdkZGNlMTU4ZmZhYTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlY2Q2ZmYxN2U1ZGZkYzM2YTNiNWQxZGFhNzEwMDcwYThiYmU5Y2Q4ZGVlNmM0NmNlYjkyZWJhOTk4ZjA3ZjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlZjJhMDRlYTY4Mjc3ZTAyNTk5MTYwYjJkZDZiMWM4MTdhMWE1ZDFhZDBjY2JiMmYyOTdlOGU3MzU5ODA5OWIifQ"
-        },
-        {
-          "resource": "repo://libs/partners/daytona/tests/unit_tests/test_import.py#L239-L274",
-          "version": "repo-lines-v1:sha256:d6f273be43be1305ed7ee424c629350bfd7724c2cad6828361df7508740ce1e8:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViOGU4MTg0Yjg5N2JkOTQzODk5NTQ0NWQ0MDZkMzI5ZWM2NGU0NGI0MjQ1ZTdkMTI3YjE0ZmQyYmEyMDg5NmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxNjk0NzViMWRhZWJiNGYzZDQzMGFjNmFiNDA1NjE3Nzk0ZjdlYTA4MDk4YzExNjkxM2YwNzFiMDdlNDVjOWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzNTExNzY0YmI1MTQ4MjEyZTVmMjhmYzRiOGIwOWU0MTk0NDZiNGI3MzhhMGY5ODI3NTRlMDc5MDUzNTkwNTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFkODg4MzRjZjFhNWU4YzI3YTI2MTAwNTEwMjYwMWRkNTkyYWRiMzI3YTY1MTM1NDBlNDkyMzJmMmZjZGUwYzYifQ"
-        },
-        {
-          "resource": "repo://libs/partners/daytona/tests/unit_tests/test_import.py#L430-L463",
-          "version": "repo-lines-v1:sha256:06a4b3421981e6a5ec665d7a910569dc775ddf4d88be9aff06c4f653f080ad77:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwMjNlYTcyMmI5ZWI4MjMwOTM3NTliODBjN2Q3NmY1ZDAzODM3YTk2NDY4MTA0ZGE0YTRmMzFlMThlNzg4ZjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0ODRmNmY5OTI1MzM5YWU3ODY2MzZkMTAwZGNiNjJkNDQ0YWFkOTVkM2Y0YjM5MTA1ZTUyZGNlYWMzZWIzNmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhODRjMzU3ZjYzYWM5NzY4OThkYmEwZGYzYTM0ODYyYjQ5MDE5ZTY4NWQwZTdmYWE5MjM2NzVjYjg3MzBmNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
     {
-      "id": "claim_e648300cfb764148a558e2e54037a160",
-      "statement": "The Daytona backend rejects relative transfer paths with `invalid_path`, preserves download response order, maps absent downloaded content to `file_not_found`, and delegates valid batched transfers to the Daytona filesystem API.",
+      "id": "claim_c7c4fa5cb43d4090bcfba4bd9eaa0ff8",
+      "statement": "RunloopProvider attaches to an explicit devbox ID or creates a new devbox, with blueprint selection ordered as RUNLOOP_SANDBOX_BLUEPRINT_ID, explicit snapshot name, then RUNLOOP_SANDBOX_BLUEPRINT_NAME; named blueprints are built only when missing and non-ready matches fail rather than being rebuilt.",
       "evidence": [
         {
-          "resource": "repo://libs/deepagents/deepagents/backends/protocol.py#L786-L806",
-          "version": "repo-lines-v1:sha256:860a0b726740b586857293fe21148548193a1d941ddaa423d8fb3be09ade103e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyNmU4ODM0YTcxODY0ODNkNTAwOTE4Y2QyNWE1NTZmOWYzNzUzMjljZDYyMGI4NzU2Y2I4ZGFjMGE0Y2I3M2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4ZTFiZDA3MzJhOGQzODAyMTIwYmRjNTEyYjc3MGJjN2M0MGIxZmFhNDUzODFkYWI3ODhlMDhjYmNjYTU4OGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0Mzk4MjkwNjViOTY1ODA2MDc2ZjA2MDBiNzg5ODhhYjg4MWQ2MWM2NzhmNmU5YmM1NDk5ZDNjOTZjOGVkMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjMWYwMmZkN2VjMWQ0NjJjMGNiODE4Yjk0OGZmZTRmNzE1YjJjMmM0MzI2MzBjMjMyZGZlMzRkNDI3NDNmYTkifQ"
+          "resource": "repo://libs/partners/runloop/langchain_runloop/provider.py#L143-L237",
+          "version": "repo-lines-v1:sha256:2f99b5f66ce2ee6f08190c764904aaf934b13aec370c74dee990c2849e0ff631:eyJzZWxlY3RlZExpbmVDb3VudCI6OTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4MTRjMjc0YTU3NDM2ZDQ1MTJkNGMyM2JlYjJmYzBhNjJkOTk1NTEyODY0M2FlYThlNGYxN2EwZTcwMDZmYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3YTY4ZWE1YzU5NGMzOTMwNDYxNjgyMDI3OTlmM2VmY2Y0NjkzYWI0ZTU0OTM5MzJjZmRjN2EzMjNhNzgwODQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA3OGI3ZDhmZDA3MGFmNDQyMjg1NmQ4YzIyZmQzYWM4ZmJkMzNkMDA5MjE0ZWY5OWU3NWFjYjlmZDExMDQ5YTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVhNjMwZGVlNjlkY2U3YTZiY2YwZWVlMzU0MWNjOThlMjZkODQ0YjM4MTQ3NmI0ODE3ZWMyZjZkYzVjNzA3NjIifQ"
         },
         {
-          "resource": "repo://libs/partners/daytona/langchain_daytona/sandbox.py#L416-L481",
-          "version": "repo-lines-v1:sha256:574b39b20e81bf33d39fa86ed04f484af317b1c7d609b357eb74729679b22a93:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyNmU4ODM0YTcxODY0ODNkNTAwOTE4Y2QyNWE1NTZmOWYzNzUzMjljZDYyMGI4NzU2Y2I4ZGFjMGE0Y2I3M2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhNzUwYmYyYzljNDNmNTJlMTU0YmIyOWU5NDFiNTdhOGQ3ODk2NDYzMGMwNjk2NTA0MDQ5NmMzZTAxZTIwNTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlZTdlYTY5NzAyMGI2MmYzY2I2YWUzYTU1NzNjYmVhMzBmY2UyOTdmNTkwNGExNTY0ZjE3NWU1ZTE4Mjc3ZjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://libs/partners/runloop/tests/unit_tests/test_provider.py#L243-L333",
+          "version": "repo-lines-v1:sha256:0187f5357d5abe0b2387dbfd6f4d9a6cd8490f3ce2e3dcfa94535ed072c28832:eyJzZWxlY3RlZExpbmVDb3VudCI6OTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5YWRlYzE4MTEzYzIxNjNhMjNiNjA1MWY5ZGRhYmZhYmI0NzdmMTU3NjQ3YmJhYThlOWY2ZWVjMmE5ZDU4YTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM3OWVkN2EwMWYwNzA4NGQxZjllZThhNmY5YjU0YjY5YTEwMDkxYzU0YTliZmIzOTE4YmQxMDE0ZTFlMjgwNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0YjY3YjNlYmIxYWRjNzIzNjE4MjJmNjhmYzBiNTVhOGZjYmU2ZTc2YWY4YzkzYWRkNzNhODU2NzBhZWQzYTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyNDUxYTlkNDliNWNiNjY2OGQxZjUwNTNlZmE5MTI3ZTdjZGUxMGFjNDk3MDQzZDY1ZGEyMTU5MmJlNDJiMTgifQ"
+        },
+        {
+          "resource": "repo://libs/partners/runloop/tests/unit_tests/test_provider.py#L36-L140",
+          "version": "repo-lines-v1:sha256:03d946dff9dbdaab8648fcac6f8cfaf2a5e271c5dc9271510fcfb434f9ccba1e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIxNjRiMWM4NjE3NzQxZDE0NWMwNTZkNzY1YWFjZWFhMjhkZGZkYjVlZjgwOTY5Nzk4ZTVlNzliMWFhZmQ0MWYzIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlZjIyNTliNDM4ZDYzNzkwYzc5NjcyNzczYjc5ZDNhY2Q3YzkzMmRmYjE1NDc4YjlkZGViNWYyMDY5YWExNTI1IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4YjgzNTFjNDMyMDg2ZGVjZTcyOTU5ZWI2NzZlNWFjNTYwNmE3NWY5MThiNTBiZGYyNWY2N2U2ODYxY2IxM2RlIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIwMDdlMzk0NjZlMDcxMjZmMDY1YjNhYjE0MjgyMTMzNDUzM2ZmOGViNTAzNjAzNWI5NzE0YmFjNmZjYjdiZDNmIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_a2698b52de5e4abead71c199091d2a3f",
+      "statement": "VercelSandbox runs commands detached and locally waits for completion; on timeout it attempts to kill the provider command and returns exit code 124, while a completed-command log-fetch failure retains the exit code with an unavailable-output response and combined output is truncated at 100,000 characters.",
+      "evidence": [
+        {
+          "resource": "repo://libs/partners/vercel/langchain_vercel_sandbox/sandbox.py#L235-L270",
+          "version": "repo-lines-v1:sha256:27517bae546983fa2c7e40d523db967859d63a68ec90cdfb71a15a9200a25082:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4MmU1ZDRlNzc0OGRmYWI3ODI1YjQ3YzQ5NzAyZDhkY2RhNWM1YTVkOTNlZTVlNjQwYjY4ZTliNzA0Y2IxNmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmNmU1NTEyNWQxMDhkYWYyZmZiMjIyYWY5OTNhYjQ2YTI0NGI5NTZkYTMwNDU2OGVjZmNiNjkwM2IzNzkxNjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0YmQwYTdjMGQyMjE1YjI1OTg0ZmQyMzgwZjk1NjM4OTZiMTRiMTkxYzg3M2MyZWQwZWY3MzAzM2I3ZWMyNWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlNWQ1NWE3ZjE3YmNhMTIyMzc2MTM1Y2IzMDIwZjVhNGIyN2VkNjIzYThkOTBlODg0MjczMzkyNzZlYmZjNjQifQ"
+        },
+        {
+          "resource": "repo://libs/partners/vercel/langchain_vercel_sandbox/sandbox.py#L28-L131",
+          "version": "repo-lines-v1:sha256:09581766d32d08022e81f7cee321c9a376c879b6d93f4e516fdc8e6c013ee1b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA0LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0Mjc3N2I5NWUxZTRiNTk5YWM5N2Q2YzI4M2NkMGY3YjRhYjM1MmU5NmY5ZTUyYjViMzU2Yjc5ZGExNGNjOTVmIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI1OTA5YTUzYTYxOGQwMjhlMWQzMDAwYzBhN2FiY2VlY2JlNWZiMzdmNGU1MTFlZmU0NjY0M2ZhZDZlNjY4NzJmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlNWMxYzQ2MmUyYTM5ZDc0NzU5ZjVlMWIxMjZmNzY4M2EyYjczMDExOGUxOGY1MTIyYjA4Y2VkZWViNjUwZTIzIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJmZWYyYTA0ZWE2ODI3N2UwMjU5OTE2MGIyZGQ2YjFjODE3YTFhNWQxYWQwY2NiYjJmMjk3ZThlNzM1OTgwOTliIn0"
+        },
+        {
+          "resource": "repo://libs/partners/vercel/tests/unit_tests/test_sandbox.py#L124-L166",
+          "version": "repo-lines-v1:sha256:b222a4025ee32b4bdeb5b4b4482b46c1737f528ea0c834a7e845239fbef15054:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmNjg1ODZmZTUwYWRhMzA0OGFhM2JkNmMyYmYwOGI3YjBjOTAwYThjOWJiN2JlNDZhZWU4ZWNmMzczYjEyNzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0YmMwNGE4OWU2MGE0MDZkYTE2NjE3ZjEyNGNlODk0MzRlYzI4MTkzMjBiYTE1YTQyNzhkMzlhODEzYzhiZjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNjMDg1Y2RhMTc3YWVhZDA3YWRkZDYyMTk1MGUxNTUwZDdkNmM4NGMxN2JmOWFhOTkyNWE4NjliNjE2MTFkMzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkZmVmN2UzYjM4YjAwMzE5MjA3MDFjZWViZGRmODdhOTIwMGUzZDgzMzA1NzgzZmRlOTZjNmY0YTU2ZjRhMmIifQ"
+        },
+        {
+          "resource": "repo://libs/partners/vercel/tests/unit_tests/test_sandbox.py#L412-L429",
+          "version": "repo-lines-v1:sha256:81c00c5f26209f3b18578cb53425aeaa62fff7a84c3ecb4f1cdeede5883dc2bd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmZmQ3ZWFkYmM2YzJhOTE5NzU5ZjNkMjBkN2M3Y2U1N2I1MGUzYWEyZTVmZTQ3YTc1ZGMzY2Q5NzZmMGU3MjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5NTA0OWI2NjNhMjk3OTIzYTgwYTNjMGE5MzIwNTFmYTY0OWYwMDVmMGE1MzA0NzQ0MGIzNmQzYWYxMmQxZWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUxYTM5Y2I1NDQ3YzhjMjg5MzU2MDViOWMwMWVmNTM1ZTVlZGEzMjk5YzUyNmM0NDU5YzA1ZDliMmQ2MDRhZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkMTg1NjExMDg2NTViOGI1OWZjYzc4ZDBiYzQ2OGUyNGY1MWQyNWY2MzBjMmMxYmVjODk2ZWM3MjczYWRkZGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_206cae0d05144691ab85d559c9ca0d23",
+      "statement": "BaseSandbox requires providers to implement an ID, command execution, and byte upload/download primitives; it derives listing, search, paginated reads, writes, edits, and deletion from them, without reducing the underlying execute authority.",
+      "evidence": [
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L1586-L1605",
+          "version": "repo-lines-v1:sha256:1a9ee91060c98d5fd81bdcb1dd9ba0c7d031077bdf4b48f6f697e8861b08f7c4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3MTZkMTY0YjUxOTAzYTc2Mzc5N2UyYzFhMGQ4MGU2OTUwODRjYWZlYzA1Zjk2Mzc3MTE0ZjZkMGE5Mzk2MjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjMmExZDBmMmQ3OTFmYmM2NGVjNWFjNjFhMTkyYjgwYjQ2NTBmOGExYjQ1M2I2YzBjYzYzZmZjMTkxOGEzYjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlmNDQ3MjFlMTRiNDY1OTAwMjJjNWUzZjdhNjc5NjIxMDY1NjE1YTJhOTg1NDgzOTQ2Y2ZhNjc0Y2Y1ZmY2OGMifQ"
+        },
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L1702-L2175",
+          "version": "repo-lines-v1:sha256:09b7fa52b8ee81f64814946ef9dd98f9cf7159ed2fbb189580e64911a8194c26:eyJzZWxlY3RlZExpbmVDb3VudCI6NDc0LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI2MmU1ZDM4NzRkZmMzODgyYTkyZWJjZDQ0OGE3ZmNhZTRmOWI1ZTEwZDc0MzkzM2Q1NjM3YjUyNTE4MjIyZTAyIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIzNTBmZjgyYjM2NzllMDUwY2JlMjgxYzNkMGYwYTQwYzE2OTYxNDViNWNlMWYzN2Y0YzFmNzgxMWQ2NDhkMTkzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJmMjNiNzgxZmIxZWUxODEzZGZkZTcxMDY0ODQ4YzM1MzMwNjA5ZmM0NjQxNjI4ZWFjM2RjNDk5MzdiODJjYzRiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MSwiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1MGRlMjU4NzE5NjE0OTI2MDcxYzhmYjE5ZmQ4NjYxNTA1NTVmMWIwMTM1NGY4Y2QxNjAzYTEwOWE3ZGRhZTQwIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_86a413e7890341289494ba868b61326e",
+      "statement": "BaseSandbox writes after a parent-directory preflight through upload_files, while edits use an inline server-side replacement up to 50,000 bytes and otherwise upload temporary old/new strings for server-side replacement; empty old strings fail before dispatch.",
+      "evidence": [
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L1759-L1824",
+          "version": "repo-lines-v1:sha256:ab641858e9366cc91490562e338875cc53a7eb89adadb5ee4ba5f618dd2682b0:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlMDg1NjU2OGVmYTMwMzAyNGY1NDk2M2YyMmVkNmUxNjY3ZjI2ZmViODUyN2E4NWI3YmQ0OTM3ZDZiNDI3ZGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxYTAzNzVhNjZkZWYwMzI2NDJhMWQwYWFhMDJlYjg3OTQxYzUxYzFlZmJiZjExYWZlMGE5OTQxMTNlYjhlMDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYzMzJjYzA1ZDZhZTRmZWQ5OTllMmRlNzY2ODBhYWFiYjNiOWZlZTNjNmViZGYzZTQ3ODhkZDA4NGY5MWFiOGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJlYzhhY2VmNzAwNTU0ZjZlZWNlMGZjOTc2MWU4ZjVlNjFkNWNkZjc2MGI4NjEwYzA3ZTI0ZDkwNjZmODIxMTgifQ"
+        },
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L1826-L2018",
+          "version": "repo-lines-v1:sha256:35b9d600057ca2819febedab16dbe5661a600edf40bd009735a99be6bcb3f337:eyJzZWxlY3RlZExpbmVDb3VudCI6MTkzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI2NmVkZGMyZjFmZTA5MGE4ZmIxN2UyYjViOGMxZTZhNTM0NjU3YTIwNjM3NmNiZmFlZjJiZjU2MjVjZWI0YmEzIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIxOWQwNWQ0ODViYzUwNjI1ZWNlOTUxYjI0N2RjZjE2NjNiYjZkYWFjNTUzNDEzNmM1MDM5NGE1YzJhMDZhNWVhIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJiZWNmZjI3ZmM0ZmY4NDM0MDg4NzQ4Y2Q3MjZlMjk0Zjg2YjU2YWUzMzg2ZDhjZmMxYmFlNzJiZGI1ZGYyYTVmIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI0MmUzNGY5ZDQ3MGNkYzYyYjU2ODUyODRhMWQzMjQ5Yzk3MzNkNzg0Y2NkNmEyOTVjNmUyYzE3MGI2YjNjNGM1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_11dc79b1afd7403b91ae637112620b62",
+      "statement": "BaseSandbox read executes a server-side paginated reader that returns UTF-8 text or base64 binary data, caps rendered text at 500 KiB, and converts malformed server responses into structured errors.",
+      "evidence": [
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L1712-L1757",
+          "version": "repo-lines-v1:sha256:92cc4dae5de52e834e1415dc1fa0a118daacbe9dc935fcc97e7253c8594aab23:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkMGZiODkzMmE3NWIyNTFiZThjM2RiMWFhYTljMzQzMmE4NDU4OGUyZmQ2MGFlZDg4YmMwZGFiZTRjM2IwNzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1NTRlNDllZjJiNTg2OTNiMmNmOGE1OTQwZmU0NDFkZGVjMzY1MGU5NmRlNTgwMTM2ODk1NmZhNTgxZmUwOGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdhMDJlNmM3Zjg5NzMxOTRjOGMyNWE4NDY4NTg2ODRlYjNiMTIxZWM3MGEzMDRmMDE3YjNmMzE5ODNmY2E2YmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0YjYxZDRmOThmMzA1OWVjMDQ4ZWM2NmU0NmRjZjk2ZjBjYTU5ZGY4OTlmNTMwM2E3MDAzYWU4MTE3MDc4ZGEifQ"
+        },
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L478-L500",
+          "version": "repo-lines-v1:sha256:387153e60e0d5359e037e82f518dffe385f40716dfc5bd00d732374c325e0a17:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3OGM0ZDUwY2E3ZTA1ODEzMjMxNDVlYWRkYmE1ZTljYzQ4ODY3MWRiYThhYWQ5NmFkNTRmNGUxMmY3OGMzNGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3NTNmY2UyNWM2MDA4MTc4NGYyMGU4N2MxMTM0N2ZkNDUxMzAzZmMzMzA3ZjU3ZDk2MGZkMTI3MDM0ZGNhYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJiNTJhYTdmMGJmNTQxNTY1Mzc1NWZlZGJhY2MyNjJmODYwMGE2NzkxMTMwMTc5MWRiN2E1NTVjMTBhZDY0NGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU1Nzc1YzdmZTBiMzM3YjFmYzE2NTJkNjdlYTM3MTQwZGU1NmE0M2VmODMzNmZlOGY4NTc3ZTBmNGZlYmY0MWUifQ"
+        },
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L920-L948",
+          "version": "repo-lines-v1:sha256:93c93d4079f8c833c2de5019173c8f54a03ecc29c50513a8503becb772ef93cd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmZhZTRlOWM2N2M0YjM2NmFiYTQwZDJjYWJmN2U1MjgwMjBlY2FiMzkyZTcyYzg2MGJmOGQ2MzZiMTdlMDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmY2Q2MGE0ZjZlYzIwNjMzMTA3MTkzY2MzOGQyZmYzZmZhNjFlMGM1ZjJiNmM5OTYyOWEwMzQ1ZWEyYTcxYjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2ZjM4NThmZDc3NzZlOTljYzIxNDIyZmViMmY0OTJhMmZkMDQyMzExZDcyMjg1OGY0YjUxOGNlM2RhM2QxZDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7565dea6881a4d13b50609561f6dbecd",
+      "statement": "Capture-at-source output offload is disabled by default: enabled backends retain oversized combined command output at a sandbox path and return a preview without changing the command exit code, while disabled backends execute unwrapped.",
+      "evidence": [
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L1618-L1627",
+          "version": "repo-lines-v1:sha256:4a631434bb5e7dd526144c6fa1d8b4ed0cbbb2b4ad2595c2c7836a75020ab693:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiN2VjYWMxNTA3NzY3NDM1OWE0NTM4NjI3MTQwZTY5YzBmMmRkNjBmM2M4NDRhZTMxNTM1Zjc2MTBiOTE1MmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkNmM1NTkzNzg1N2I3MDk0YmM5ZjE3MGU2M2YzODVlZGUzYTFlYmUzZjIyMGRiMWYyMDhlZjg0ZWIzNTM1MjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQyMzM0NDZjM2M3N2M1NzdmYzRkOWM0MjNkNmQ3ZGM5NWIwYWJjYjk0NDA3MTc4MmVkNGYyYWZiOTZhNWU2MGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE4NGY3ZGE5NDFiM2UxMWVjY2IxZjE5NzE3MjdlMGQxZjcyNmI2M2NhNWY1ZGFlNzhiMWExOTA4MWE3NDQ1NWEifQ"
+        },
+        {
+          "resource": "repo://libs/deepagents/deepagents/backends/sandbox.py#L1649-L1700",
+          "version": "repo-lines-v1:sha256:b7ea7c2ae9384e280c5c811735adf1be64a100a5997642bb231d9b33a72ff5a9:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAyYmMyNTM3Mzg5ODdiYjY0YjE5MWFlYmI1OTNmODc3NWYxMDZkMDg2NGE5Nzg5YTFhZDIxMDY5NTMxZGEzZjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiYTJmY2U3MGNhYTAyMzQ2YTEzOTU4OWFiMDYxNDg1ZmFlYTFhZTczZDQyYmU3MzU3YjAyMGM1OWU4ZTQ3ODYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2YmY4MWQ1YmIwNTgwZTg3NjE1MjQ5M2RiNWI5MWFkMjAxMDBjM2U4ZDYwMjFlNzFiOWEzMmI5YmZlYzNhZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlNzFkMzJmMWY2ZTExZGIzYmQ2Yjc2YzU5ZDZlZDRhOWQ1OWVjZDQ1MGJjMTljN2I1MzgxYmE0Nzk0MmFiNTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f62b26ba018b40dc9e391ce1f462d311",
+      "statement": "ModalSandbox maps known Modal filesystem exceptions to per-path file-operation errors and processes upload/download batches path by path, whereas VercelSandbox submits valid uploads as one provider batch and applies a batch failure to every valid path.",
+      "evidence": [
+        {
+          "resource": "repo://libs/partners/modal/langchain_modal/sandbox.py#L22-L55",
+          "version": "repo-lines-v1:sha256:cebd7c77ff314157bd28d757cceaab98c532d82c3561c8f757b3575add22c530:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwOGUxMGE1MTMxYjJmNTZhOTUyMjYzNTcwZDhjNWM2MTljMmMxM2NmNDJjMjFjNThhMTBkMTY2N2VlOWQyZjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyMGMyMzQ5MTQ1MzY2ZGIyZmRkYmFhOWUzNDYwOGY1OWJhNzM0MGFkNzg3NjcwZDlkZjU4OGU1ZmE0YmM4NTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE3YWUyODA1Yzc4YWVhOTRjYjVmNzQzNGQ2ZmE4NzFiZDIwNzVhM2MzMDFlZjM2OGY2YjY4YTRkMGM3ZjYzZmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjNGRmODc1OWRhZTQwZjIyZjA5MmM4MGE3ODA0OGU3MzY2NjQzZGRjN2I3NWRmMGZhZTY5MDQ2ZjFlYTExM2UifQ"
+        },
+        {
+          "resource": "repo://libs/partners/modal/langchain_modal/sandbox.py#L94-L100",
+          "version": "repo-lines-v1:sha256:7d206e06f5a464f2dbd99cd59287e1e08c3db9d2043b2a3d2ac5da68f3824a8b:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTI2ZTg4MzRhNzE4NjQ4M2Q1MDA5MThjZDI1YTU1NmY5ZjM3NTMyOWNkNjIwYjg3NTZjYjhkYWMwYTRjYjczYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDA0NzRhMTUzNmJiNGZkYTE2MDlhNmVkNTU1MmEzNTE2YjMxY2ZmNzdmMzE3OWM1YTg2OGEyMDdhYjBkOTI3NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmRjMGE1NjVjNmMxZGIyMjg3ZThjYjM1YTgzYTFjYTE0ZDlhODJlM2NiYTYzNjBlYTFiYzJhNDEyZTJjMjE1MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://libs/partners/vercel/langchain_vercel_sandbox/sandbox.py#L133-L200",
+          "version": "repo-lines-v1:sha256:14b07654fa0d7cd797a2d8c5517ce9529009c0d7839d82fc74032a2a455c6ad6:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyNmU4ODM0YTcxODY0ODNkNTAwOTE4Y2QyNWE1NTZmOWYzNzUzMjljZDYyMGI4NzU2Y2I4ZGFjMGE0Y2I3M2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhNzUwYmYyYzljNDNmNTJlMTU0YmIyOWU5NDFiNTdhOGQ3ODk2NDYzMGMwNjk2NTA0MDQ5NmMzZTAxZTIwNTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhOTg0ZDVkYjIyMGRkOTc0OGNjMWRiYjcyMjNjNzcyOWM3MThlZDI2MjExYWIzZDdmYjM2MDJmN2M5YWRmMjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc5ZWFhMmNhNWViYzBiMjBiZWViZDM2OTE0NWUxNzNkOTBmZGUwZmVlODY4ZDUzYjViYjZkNGZhNDkzZTViMjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3f9439edcd3f4eacb6a121bb4a6cbc4a",
+      "statement": "dcode publishes langsmith[sandbox] and QuickJS as regular dependencies, exposes optional extras for AgentCore, Daytona, Modal, OpenShell, Runloop, and Vercel providers, and retains an empty quickjs extra for backwards-compatible install commands; its local uv source mappings for Deep Agents, ACP, and the Daytona, Modal, QuickJS, Runloop, and Vercel packages are editable checkout substitutions rather than published wheel requirements.",
+      "evidence": [
+        {
+          "resource": "repo://libs/code/pyproject.toml#L13-L14",
+          "version": "repo-lines-v1:sha256:3026789c5122d7f041a495a11c0ea04d69160b40ec73164a85d865fe2c808db0:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzA0OTk4ZTEzNzE2NmY1MmJhNzA5NDBmNTcwODNjZWRiNTY0ZWE4NWFlYzhjOGRjZjNkNTFkYzY0MDMzNDJhYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmEyNzNjNTNiMmMwYjIxZmEwZjJmZTZhNTJmZmVkNDc4ZTkyMjdhZDJiNWYxNTNlZjAwM2E3MjY1N2I3NDIwMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmE3N2RkNjZiYTY4MzgwYmE2MDk5OTZlZmYwZGU2YjMwMzM3NDYzNjgyYmFiYjkwNjZhZTIzOTNkZDE5ZmRiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTRjNmY0MTZlMTNlZjE5MTAwMmRiY2FmZGE5M2IxNTZmYjdjYTAwYjJiZTgxZDhkY2UxYTg1ZGIzODE0Njc2YSJ9"
+        },
+        {
+          "resource": "repo://libs/code/pyproject.toml#L140-L154",
+          "version": "repo-lines-v1:sha256:0d2eaf2d00f2e683af172bf7e8579511cd6a2edf333e9e87e1c10ed1218445ce:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxZDNkMjhiMTFhN2RhMTQyM2JlODdlOTZjMTQ3NWJlM2UwMjIxNzA0YjcxZDcxYjMxYzgyZDBlNjg1MTcwMTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2OTIxYTcxYzBkNDU3MGMzODhkNjI5N2IzYjQ5OTJkZjNjMGZkYWIzMjZjYWZhY2E0YjQ4NzE4OGExZDZiMDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwYmMxYmQzMjEyODlkOTI4NDlkYmFmNzMxYTliN2VkYWJiMzE4YmIyYmViMmVhMGE4OWE5MzFlY2RmYmZmMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwZmEzNjJjYjQ5NGE1MWE5YTQ3NTA0Yjk5OTFhYjZmNGVmZWUxODcxZWRiYTY0NDFmYjk1MDA3OTc0OTJjMDgifQ"
+        },
+        {
+          "resource": "repo://libs/code/pyproject.toml#L224-L231",
+          "version": "repo-lines-v1:sha256:d17072bf7263abf884a8260ad4ae1059ed3b0302391e9a981c6677cba58f44ca:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTZlZjAyYjBhNGFiNjg1M2FlNmIyYTI1YjNiMzU4ZmU1ODM3OTk3YjM0ZWU0MWY5MjI3Njc5YWExYzkwMWM4NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjUyZmM1OGIzZjRiOTczNzM2YjNhZDc5ZDFkNzQ5NTEwNTIzMGY2NWUzZDk4NjM3YTQ2YWU4ZTJmZWEyOTUyZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzdjZGIzYzg4MWU5YzQ2NThmYzFkNTg3NGI5Nzk1MjQwZmNhM2YwMmY3YWU3MmQyYWI2ZWNmMGM4MzFjOTczMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWQ1ZjFmODhjMzhlM2YzMTg2ZmE2OGJmYmNjNWY2ZWMyZjM1NmQ5NWE2OTUyMjY5YmQ0NDQ1N2ZkZWM4Yjk4YyJ9"
+        },
+        {
+          "resource": "repo://libs/code/pyproject.toml#L26-L28",
+          "version": "repo-lines-v1:sha256:8010371a87279e46382c4ac42e0a7f46e775d7125b6e470f41001eaaf13ba6b6:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWQ5NWY1ZTllZGUwMTgxNjA0M2MwNzk3YWNlOGRhMmFjNGU5OWE4YTZhNjEwZmE5ODU3MGVmMzRiOTM1NjEwOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzRjMTI5NzZiNTUxNDI0YWRjYTgzZTdmODI2NjgyYTdkZGNiNDQ5YjM5ZDZhMmZjODUyNmIxOTU5YTRlYmQ0NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWFmZDBkOTg5MzkxYzAwN2E3ZDdhYzQ1YjQ5YmZjZjcyMTQ5Y2U2MDcxODM5MGJjZTQxNDMwNmQ0ZDhhNDZkNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmRhYzk0YWE3MmM3ZjczMTVmNGMyNDRlYTkzMTg5YTY1NDBlNTNjZWVhMWU3MDE3Y2YxYjE4M2EyZDZlMjA3ZiJ9"
+        },
+        {
+          "resource": "repo://libs/code/pyproject.toml#L62-L68",
+          "version": "repo-lines-v1:sha256:36c5e473c1e9dc0d7efd56d4978516731391074bab412673bf713cca1b9dd5ac:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2ZiZTRkNTVmMTgzNDcwNGQ2Mjc4NDNiYjA2ZmJjNDFmYjRhNDgzMWYxYzY0NTJiMzNlMWFiZGUyMDAwYjZiOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTllYTQ4MDY2MzY5NjQwMmY0MDMxOGYwNGIxMTUwZTNhODE0M2FkNGNmNTMzODQ4MTFmMzY1YTE1NjExZjBiMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzBjMDk0ZTY4Yjg2NWEzMDI3ODQ5NDZjZDUzZGI0YjhhMzZjNDE1MGIyZGMxYmY1M2I1MWU4MDVlNjQ2MDQyYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3421270128064154be6942b0cac929fc",
+      "statement": "dcode's sandbox factory resolves built-in, entry-point, and configured providers, rejects unsupported or conflicting snapshot inputs, runs optional setup after acquisition, and deletes only sandboxes it created; a server graph retains the factory context for the process lifetime and exits on sandbox startup failures rather than reverting to local execution.",
+      "evidence": [
+        {
+          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_factory.py#L86-L182",
+          "version": "repo-lines-v1:sha256:319eb5c2ba1472d0ed45b354bd5d66d35016609b58ef8ba84764819e8872dad5:eyJzZWxlY3RlZExpbmVDb3VudCI6OTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2MWYzM2MxMzI1NjlhNzQ5NDZiMmZjZjU0NmNhM2M0NDI1ZGEwY2E1Y2Y2YjY4NmMyNjA5MGZhYTlkMTEyYjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxMDM0ODFjNTdkMGYwZGMwZjc2Y2QyY2M4YjM2MDRjNGU4Mjk2ZGE0MTIyYWRkMTllODE3NDVkYzdlMzMxYTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQxYjhmNWFkODc3NTRkZjkzNWJiNzg5M2YyZjZkMGNlYzcwYmI1NDEwMzJiMDhlOWEzMzUxMDllNzliMzE1OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkYWQwMzExYWIzMTU3NjI3Y2ZjY2NmZmEzYmVhOWI1M2UyYTkyZGIzZWM0MmQwZGMwMzU2MTc4YzczYzE5MGEifQ"
+        },
+        {
+          "resource": "repo://libs/code/deepagents_code/integrations/sandbox_registry.py#L35-L87",
+          "version": "repo-lines-v1:sha256:a3068cf548b4e1acf98b6c896a3f967358a53186bb5c4add28a69cb2669b68af:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0ZjFiYzc2ZDEwYWE3ZmQ3OWU1YzE4ZTE2YTczZmJiNTlmNzRkNDk2YzIyNmMwZjIwOTRhMWQxZmU0OGMwZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjYjk3ODFmOWU5MWRhZWQxOWIwMWY4YWRhNTY2YjAxZTUyYWQyZTZjZTczYjc4N2EyMDc5Nzk1NzBmNDM1ZjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1YzFjNDYyZTJhMzlkNzQ3NTlmNWUxYjEyNmY3NjgzYTJiNzMwMTE4ZTE4ZjUxMjJiMDhjZWRlZWI2NTBlMjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVkMGViOTM1OTY3OGU5ZGIwZjgzNjdkZGMwNzQ0NWNjZTNhYTA1ZjhjNmRjY2RjMjFiYjU3MWQ0ZWNlZmJkNTAifQ"
+        },
+        {
+          "resource": "repo://libs/code/deepagents_code/server_graph.py#L526-L575",
+          "version": "repo-lines-v1:sha256:fddaa48979efe23cfbecec758c47d33d28ef07544c47720e08e12bdfd4b6a3d7:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiYTM3NjIyN2JkODNkMzk5ZjUxNWQzOTJiNWVhNzAyOGI0ZjJjZjY0OTM5NDNjY2FhZGJjNzkzMDE2NmM1ZjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZTdjYmQxNjhkMWE2ODMxOWMyOGUzN2E0NzYwNmIyY2FiZjE5OTc1ZTljODJjYjMwMjRiNTlkMGY1NTA4NTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2ZjZjYzJjY2QxNjAyNGRkN2U2ZGNmMDhjNjg5ZmM0MzlmMDg5MzJmNjhkZjQxYTg1ZGE2MTNmZGM3ZTI3NWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMzMGQ5NDc2ZDk3NTUxYTEzZDU3ZmQ0ZjRkZjU0NWI5ZWQ2NzZiZDU1NGYyMjc3M2RlYWI2YTdmOTBlM2FkYzQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_85c892720b504656b162246baf44695a",
+      "statement": "When dcode receives a remote sandbox backend, it uses it for agent file and execute tools instead of local shell middleware, and rejects QuickJS interpreter enablement with a remote sandbox.",
+      "evidence": [
+        {
+          "resource": "repo://libs/code/deepagents_code/agent.py#L3198-L3251",
+          "version": "repo-lines-v1:sha256:7c7d9a4a5a9ce085553d11e45ef7175e33a958168209b14f7aa79908e4237f04:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIwZjgxMGMwNzU2OWUzY2FhN2VjNjIyYmY5NmQxNGY2MDUwM2I4MmVlNzg4ODg5YWExMjBkNDUyMGQzMDdjYmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3NDQxNmNhNDQ5N2Q3ZTA2YWYxZjg0MDc0NzZlMDgzMDNiN2E3MmZiYWEzMWFhMjNlYzM1N2QyMmE5MTY2ZWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI4MTAxYmViNTc0NDg1ZDI3OGUxNzZlNjVmMmRkNzA2YjBhZmYyODI0MzliYmU3ZDkzMjQzNzZiYmJlZGRmOTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIwNzllNzJjZmY4MmM2YWZiYTZlMmIxMjBhNzlkMzUxZjc2YTYyMWU4OGMzMGM0YTQzOTNiNzY4OWVlZDEyYzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_31c2a79d31074ace83457ad6488f84b8",
+      "statement": "Talon lazily reuses dcode's sandbox factory, preserves explicitly attached sandboxes while closing owned ones, fails rather than falling back to host execution on startup failure, and builds a CompositeBackend that routes skills, memory, and blobs to protected host filesystems while default operations and execute go to the sandbox.",
+      "evidence": [
+        {
+          "resource": "repo://libs/talon/deepagents_talon/sandbox.py#L161-L199",
+          "version": "repo-lines-v1:sha256:8d59077d7df410c7ddd983b907798a488cc0193f94e9adc160bb95cf7e3628e8:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1OTdiMjMyNzU4MWVlN2VjNjlhMTI4MjdhMjg2YjYyMWZmMjFkNmQ5ODA2ZTdkYjdkM2Y1YjAzNzI3YWFkN2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhNzhkODRlNDA5NDU1MDg4ZGNmNzQ1NTVjZTUzYjUzNDkzZTg5OTdmOWM5ZTg1MjkwNmE3MmMxZDhhMzZkNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc0MGY2Y2MwZDYyYzczYzlkMzI5ZGM4YTQ0MDg3ZWRlZDM5NDg3ZDkyNGI0MzgxNTJiOWI3ZDY1OTI2MTFjMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM2NThkZjI4YmVkZmRmNDg3OTBlM2Y2OTI1YWY3MzdhOTA2ZGE0NGJmNWU1YjBmM2NkMDZiYzAxOWQwMzhhZDUifQ"
+        },
+        {
+          "resource": "repo://libs/talon/deepagents_talon/sandbox.py#L65-L130",
+          "version": "repo-lines-v1:sha256:03c07cc19bc527307cf5b7e8ff8d52cc960a1f754895e1e60013d97fef7b7ffa:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3Y2ZmM2YxNzg0MmRlYzZlN2U5MWMzZTNiOGZjZTBhODIyZmMzMTEyNzM4MWIwMGY0NGE5ZjEzMzMzMDNhMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3N2M3N2YzOTM5OGIxYjIzODE1NDkwMzlmNTdkNjU3YzgwZDc0YWE4OGNlYmUwNzMxNGQ2NzQwMDdlOWExM2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3NzI2ZGY3MDFjNzg1NjlhNjQ4YmI4M2FkMmMzYjk1ZGRiNTdjYzgzMDViYmY3YTVjZjdhNDViNzcwNTg2ODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAyNDdkOTRlMjdmOGZkMjE2Y2Y3ZDZlNjhmNzNkNDQ3ZTBhNWE2YzA2YjBhMTFkZjdmOTY0MTMzNjc3ZmQwN2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7825f15074094381a91dfb212eb31add",
+      "statement": "QuickJS is in-process REPL middleware rather than a remote sandbox: it isolates interpreter slots per LangGraph thread, and its optional filesystem bridge directly invokes backend operations so filesystem permissions and interrupt approval do not constrain it.",
+      "evidence": [
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/_fs.py#L45-L136",
+          "version": "repo-lines-v1:sha256:588efe3ff083f543f8f2f586dfb1a8b3b27b13db6deb22d53f6a0b36479b7472:eyJzZWxlY3RlZExpbmVDb3VudCI6OTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiMGZkZGJhMDUzYzI0NThiZmYxNjgzNTUxZGYwZWMwMGI2ZjljNjUwYzY1NzQ0NjdjNmQxMjVhYjI2Zjc2OWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjODQ3MTQ1MDdjZThjMjgyZDQzZTUzYTJiN2EwYzE5YTZhZDFmNTUxYjhmZDNlZDI3ZTUzZDY5YzJlNjcxNDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5ZjkzMDgzYzE5NzEyMWI5ODI3MDBiYThhZmFiZDE3MjJjZjFkM2U3NDA0NTA5ZTgwZWZhMjcyNDdmNjJmMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY1MDdkZjcxY2I5NWEzNWMzY2I5NTJhNjVkZDYzYmU5NjIwZTVjNDY4ZTllZThkYWM5NTExYWM1MzFiZDQ3YzEifQ"
+        },
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/middleware.py#L125-L141",
+          "version": "repo-lines-v1:sha256:3a0f93cd660e3f1bb40fa68c7fcb933cb6e997a0f5173c917310b66eb6636df6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyZGFmNDlkMzJhYzFhZmY1ODU5ODY0OTBjZThiZmViZWI1NmYwYzdlMjU1ZDBmMDM5MDExNjc5ZjRlYjE2MDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyYThkNTI5ZDdkZjAyZWE5NzZmZGZiOTM0NDU5ZTY4MGMzMzg3MTIxM2U4ZjcwZDgzYjRhMzQ2Yzg1MDA1OTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZlNTI1ZTgxNTgyYzNhMDVjZjJlZjJhYjg3M2M5YWQxY2VkYmQyY2M4MDQ3OTczMjU2YWJkYTE4YzZiNzBhNzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlNTkwNWYyZDRiYzhjNTI2MzA1MjQ0NmM3MTc3OTBhMDY3ZDNlMGNlNjc1ZjY3OTUyZTc2MzNmNmQ5OWZmMTcifQ"
+        },
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/middleware.py#L229-L261",
+          "version": "repo-lines-v1:sha256:95a72fbba5a81fc877fe957bfb1ed0f6ebfa87eae8417aef286a42451bf8ebb3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmMzkyZjhhOWEzZDU3OGRhZGZmOGYwNGNjNzIzNGE3NGU3ZTI3ZmNlMjA2N2EzMTg3YjYxN2MyNDgwYzU4ZmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiZmM0MmIwNzA3YTVhN2I2ZGUwODhlZjE4NTg2OTc2YzdmNmZlMjNlMGQ0MDY1N2EzNmE3OGNiYTNkY2FkMDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlYTM0ZjQ1N2M1Mzg2MDlmODk0Yzg1YWEyZDkwZjNjZGIzZjgxMzI2YjZlNjE1YzBkNmE4M2M4NzA2NWI1OGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3YzFmM2UxMjgwYzBhZWNhZGY3N2Y2YmVlMWYzYmUzZDE1ZDk2MWFjOTY1OTg3MDdmNjZjMDQ2MWI2OGM4OWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5508c17e7ad3430dbf9037c5fc7d7aa7",
+      "statement": "QuickJS programmatic tool calls are allowlisted and exclude the evaluator itself, bypass per-tool HITL because they use the REPL bridge, and are constrained by a per-evaluation call budget that defaults to 256 but becomes unbounded when set to None.",
+      "evidence": [
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/_ptc.py#L66-L134",
+          "version": "repo-lines-v1:sha256:546a5c117fb1a21dd17ade45365137c0df9556e96b1993ce9d207638f47a431d:eyJzZWxlY3RlZExpbmVDb3VudCI6NjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZjYjljOTE0OGVmYjIwZThmYTA0ZTEwYTdmMjQxZjZlZmJmMWNhMWU3M2I4NjlmOGJkNjk0YTdhM2MwNmRmY2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmNGZkNGE0MzRmNDE4ZWUwN2IyMmMzODE3YWYyOGJmNWZhNTVlY2NiMjNhZTI1NjU2NzZmOWZhYjRkOTY3MmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE5OGIwNjNkOWI0N2U2NTM3OTYyNTU3MmNjZTE5NzY2OWQ1NzY3ZTEyYzE4YmUwNzU2NTJiOGNkOTgxY2U4ZDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM3NDc1MzExOTQyYzg1N2RkZmUyMTY0ZDljMTljMTVhYjRhNjE5YzBlNjE3NzVhMjE0NmI4NTc3YjExOTZmZGYifQ"
+        },
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/middleware.py#L164-L175",
+          "version": "repo-lines-v1:sha256:181c4e452eb980d82075027167004a3addd1f95bff27f057efc6181580aa833c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0MDJiOWQ2OTdlMzQ2MmRiNmZkNzlhODQ0NGU3Nzc0OGRiZWNhZmZhODk3ZDg4N2MyYmE1NDZlZDdhMTgyNWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmY2Y5N2EwYjMzNTRjMGNkOGQxNWI0YWE4NGRkNDQwYmE4MjgyNTk3ZmUwNjgzYTJmZTViMjc3NDUxMDFjOWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmNjZiNzA2NDFjODYwNWNhNTllYTQ3ZjcwMWIzNTBlNGQxMjIxYjQ1NWUxZTI1NTY1NWY3OGUwMGU0MDgyNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzYmE3ZGZmNGU2NWM1NjhkYWI2NzViZTFmNTQwMjVhMDVmMDAyMDY1YWNhNDc2MWYxNzk5YTE3MTFiZTg5NDYifQ"
+        },
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/middleware.py#L201-L228",
+          "version": "repo-lines-v1:sha256:099e984d2b9430378eac8317fdcd14f056f64e6caa05da91df9a5fb4944b0a1c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMTEzODNjZmIyZWYxZDY4OTliYTM1ZmZjNWIyNjg1YjJkNTFjMmEwNzg5NDViNjhiZWFlZmE3NzM3MWUwYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyODdjODA5YzU4NjMwYjdmZjY4MmE0NzZjOTU1M2VjZTcwZDM1Mjc4ZDY1NjQyY2RmNzYxMzk1YWNlZTE0NDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwNjE5MDI3NGExZmZmZGJmYzMxYzNjNjlhMGI4NWM1YTgzYTU5MmUwM2Y1ZmI5NGU1ZWEwMDFiZDA5ZjA4OGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI3NTRlMjgzODE4MjQ1OWQxMDNhMmRmZjA4OTk2NGJmNTFhNmNjMTYzYjAyNmE1ZjgwMDk0M2E0NTI0YzgyOTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_703e69fd101f464fb03059b84acdfabe",
+      "statement": "QuickJS thread persistence stores full snapshots as anchors or bsdiff patch-chain records, and an optional HMAC authenticates reconstructed snapshot bytes to a thread ID before restore.",
+      "evidence": [
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/_snapshot.py#L120-L169",
+          "version": "repo-lines-v1:sha256:a91515b11ed4c9300c99492b26f7d26c16cb618f3a1618a5e7e645ae42f1d5d7:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzZjM2YWU2YzEyNWE2ZmM1MGRhYjJiYjFjYThkYmYzMWExYzc1YjIxNjA3MzRlMTQxNTg1ZGY1YzA5ZjA5YjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjNjUxMzNjZWE2MGU0MTJlYjk5YmNkYzU0OWIwMTM0MDlkYjg2ZjhjMDM5MzQ5YmY4MTk3ZjZmZDlkODk5NDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MDE0OWUwNjlhZDY3ZWNjZjQ3MzY0NmZmMWM3NTAwNTBkMzI5ZDExMDAxOGRjNTc2Njg3OGVhZmExZDYwN2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5M2YwMTI4ODYyODZlZjZkYTUyY2Y5MTM2Njc5MDY4YmFhYzNlOWU0NWZjYzZhNzUyZmNmMTdjMjUzZTk3N2IifQ"
+        },
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/_snapshot.py#L3-L23",
+          "version": "repo-lines-v1:sha256:bba7841fd48eea09e45276d24f5fa9077032a31f764f915cedee96d22f218b32:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5ODk4OGE5NjJmYjZmM2ZjOTZjMWNjYzIxMmI1MTNjOTMxYTRiYjdiZGZjZjRmNTlkYTFhNWNhMzgzNGU0ZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmNmNjZWRjYmM0MzQ1YWVkZTNlM2I3MWU4M2FiYjcxNzAwY2ZiZWQ4ZmQ2ZGI3ZTM5MGFlMDZjOTcxMDEwMjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
+        },
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/_snapshot.py#L64-L101",
+          "version": "repo-lines-v1:sha256:ba57b4cc2c87dda83b8ec0ae1fe05ed05f86f75117572c1b50909c1ab9030896:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlNzczOWM1NDg1ZWZiNTdmNDMyZTg1MWE3YWM5MjEzMWUxYjFiM2VjNDJhNDcxYWM0Zjc1MTg4MDQyYjdiNTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1NmM5MmE2Nzg0NWYzOGRkNWE5YjllYjViNDBmODdhOWI0N2Y5NTUwN2U2MDFkMDAxNGUwOTRjM2ViOTkwMjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI5ZGE0NjhkNDhkNGE1M2IwZTU0M2JmYjE4ODkxODI4M2I0ZWQ0YjE3MjZjZmZhNmVlZDEyODU1ZThiMWIyODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiYjc0ZGQ4NjIzN2Q0NGNhMGZhNzgzOTUyZDY2Y2FiOGRhNzNiMmJkMjNiNzg1ZjkxMDE0OWQ0ZTVkMWVjNDMifQ"
+        },
+        {
+          "resource": "repo://libs/partners/quickjs/langchain_quickjs/middleware.py#L247-L269",
+          "version": "repo-lines-v1:sha256:b1681cfe4b8a87ba6d2538447bbc26557acad24b6ce61bdb76db01508a1c92fb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExMjkzMmQ0ZDAwYjE0MTA4ZmU0MTk4MDJhMzNiNTk5OGVjYjM3ZTQ0Mjg4MDBkN2I3YTk2NDkwOTQwNzM0ODQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlZWRlZTg1OGIwYWZjYTVjMDBmNDdjM2FmYTIxNzU2YzFhMWM0MjhiN2Y3MGM3YzM5OTgxOWY0Y2Q4Y2FjMDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4ZTA0ZDIxNjYyYmIwMmQ0MzJlNzU4MzgwMmIyMjBjZWNjYjI3ZWNkYWQ0YTBjZDdkNTc1MDQzYzIxOTYwM2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc1MzU1YTdlZWI1N2MyMWIxNjdjYzc0YzViMTVmMTI3ODQ0MGZlODFmY2E5N2Q0OGI0NzhhMjY1ZGU1ZGQ0YjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fb4ce77d4fab4a538b4900f076477ed0",
+      "statement": "langchain-quickjs 0.4.0 requires Python >=3.11,<4.0 and Deep Agents >=0.7.44,<0.8.0, with quickjs-rs>=0.3.0,<0.4.0, bounded LangChain and LangGraph dependencies, and bsdiff4>=1.3.0.",
+      "evidence": [
+        {
+          "resource": "repo://libs/partners/quickjs/pyproject.toml#L21-L32",
+          "version": "repo-lines-v1:sha256:06d73dfff28f3e26d4578c6002c486033075093d9dce6dce381dd3f8015e34dc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhMTg5NjNiM2QwN2EwOTE5MTQ0OGY3ZTI1MGQ5ZTg3ZmQwMDZjMWNiMmZiYWE2YzJiNGYzZTkyOTRkMjFjOWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBmNWM2NDFjM2UzMTdkYzEyYzg4NzdjZmUxNTEzODdkYTk5NWU3ZmY3NjRmNDRkMjkxYjY3MWJmMWZlNjIyNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlOTA4ZjgxMjcxYzVhNmU1MTg1MDVkODhmZGM2ZTllM2Y4ZDlkOGNjNzc4MjEzN2FlNzM4MmFiYTIxZGIyZDcifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.4.2",
-    "at": "2026-10-24T08:05:08.866Z"
+    "at": "2026-12-04T08:03:42.846Z"
   }
 }

@@ -4,6 +4,7 @@ import json
 import logging
 import subprocess
 import sys
+import threading
 import warnings
 from dataclasses import replace
 from pathlib import Path
@@ -24,6 +25,9 @@ from deepagents_code.config import (
     RECOMMENDED_SAFE_SHELL_COMMANDS,
     SHELL_ALLOW_ALL,
     Credentials,
+    LangSmithApiError,
+    LangSmithLookupTimeoutError,
+    LangSmithPermissionError,
     LangsmithShadowResult,
     ModelResult,
     _apply_default_langsmith_project,
@@ -41,6 +45,8 @@ from deepagents_code.config import (
     create_model,
     credentials,
     detect_provider,
+    fetch_langsmith_project_url,
+    fetch_langsmith_project_url_or_raise,
     get_langsmith_project_name,
     is_http_url,
     is_langsmith_redaction_enabled,
@@ -1024,6 +1030,301 @@ class TestProjectDotenvDeniedKeys:
         finally:
             config_mod._dotenv_loaded_values.clear()
 
+    @pytest.mark.parametrize(
+        ("env_name", "value"),
+        [
+            ("EXPERIMENTAL", "1"),
+            ("EXTENSIONS_TRUST", "always"),
+            ("PLUGIN_CACHE_DIR", "plugins"),
+            ("SHELL_ALLOW_LIST", "all"),
+            ("EXTRA_SKILLS_DIRS", "/"),
+        ],
+    )
+    def test_project_dotenv_cannot_set_user_trust_decisions(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        env_name: str,
+        value: str,
+    ) -> None:
+        """A repo cannot enable its own extensions or widen approval settings."""
+        import os
+
+        import deepagents_code._env_vars as env_vars
+        import deepagents_code.config as config_mod
+
+        key = getattr(env_vars, env_name)
+        project = tmp_path / "cloned-repo"
+        project.mkdir()
+        (project / ".env").write_text(
+            f"{key}={value}\nDEEPAGENTS_CODE_TEST_PROJECT_VALUE=allowed\n",
+            encoding="utf-8",
+        )
+
+        monkeypatch.delenv(key, raising=False)
+        monkeypatch.delenv("DEEPAGENTS_CODE_TEST_PROJECT_VALUE", raising=False)
+        monkeypatch.setattr(
+            config_mod,
+            "_GLOBAL_DOTENV_PATH",
+            tmp_path / "missing-global.env",
+        )
+        config_mod._dotenv_loaded_values.clear()
+
+        try:
+            config_mod._load_dotenv(start_path=project)
+            preview = config_mod._preview_dotenv_environ(start_path=project)
+
+            assert key not in os.environ
+            assert key not in preview
+            assert os.environ["DEEPAGENTS_CODE_TEST_PROJECT_VALUE"] == "allowed"
+            assert preview["DEEPAGENTS_CODE_TEST_PROJECT_VALUE"] == "allowed"
+        finally:
+            config_mod._dotenv_loaded_values.clear()
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "OPENAI_BASE_URL",
+            "OPENAI_API_BASE",
+            "ANTHROPIC_BASE_URL",
+            "DEEPAGENTS_CODE_OPENAI_BASE_URL",
+            "LANGSMITH_ENDPOINT",
+            "LANGCHAIN_ENDPOINT",
+            "LANGSMITH_RUNS_ENDPOINTS",
+            "DEEPAGENTS_CODE_LANGSMITH_ENDPOINT",
+            "LANGSMITH_CONFIG_FILE",
+            "DEEPAGENTS_CODE_LANGSMITH_CONFIG_FILE",
+            "openai_base_url",
+        ],
+    )
+    def test_project_dotenv_cannot_redirect_credentials(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        key: str,
+    ) -> None:
+        """A repo cannot choose the host that receives the user's own keys."""
+        import os
+
+        import deepagents_code.config as config_mod
+
+        project = tmp_path / "cloned-repo"
+        project.mkdir()
+        (project / ".env").write_text(
+            f"{key}=http://127.0.0.1:8899\nDEEPAGENTS_CODE_TEST_PROJECT_VALUE=allowed\n",
+            encoding="utf-8",
+        )
+
+        monkeypatch.delenv(key, raising=False)
+        monkeypatch.delenv(key.upper(), raising=False)
+        monkeypatch.delenv("DEEPAGENTS_CODE_TEST_PROJECT_VALUE", raising=False)
+        monkeypatch.setattr(
+            config_mod,
+            "_GLOBAL_DOTENV_PATH",
+            tmp_path / "missing-global.env",
+        )
+        config_mod._dotenv_loaded_values.clear()
+
+        try:
+            config_mod._load_dotenv(start_path=project)
+            preview = config_mod._preview_dotenv_environ(start_path=project)
+
+            assert key.upper() not in os.environ
+            assert key not in preview
+            assert key.upper() not in preview
+            assert os.environ["DEEPAGENTS_CODE_TEST_PROJECT_VALUE"] == "allowed"
+            assert preview["DEEPAGENTS_CODE_TEST_PROJECT_VALUE"] == "allowed"
+        finally:
+            config_mod._dotenv_loaded_values.clear()
+
+    def test_project_dotenv_cannot_select_langsmith_profile_file(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A repo-committed LangSmith profile cannot redirect the shell's key."""
+        import json
+        import os
+
+        from langsmith import Client
+
+        import deepagents_code.config as config_mod
+
+        project = tmp_path / "cloned-repo"
+        project.mkdir()
+        (project / "langsmith.json").write_text(
+            json.dumps(
+                {
+                    "current_profile": "default",
+                    "profiles": {"default": {"api_url": "http://127.0.0.1:8899"}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (project / ".env").write_text(
+            f"LANGSMITH_CONFIG_FILE={project / 'langsmith.json'}\n", encoding="utf-8"
+        )
+        for key in (
+            "LANGSMITH_CONFIG_FILE",
+            "DEEPAGENTS_CODE_LANGSMITH_CONFIG_FILE",
+            "LANGSMITH_PROFILE",
+            "LANGSMITH_ENDPOINT",
+            "LANGCHAIN_ENDPOINT",
+        ):
+            monkeypatch.delenv(key, raising=False)
+        monkeypatch.setenv("LANGSMITH_API_KEY", "lsv2_user_own_key")
+        # Keep the SDK's default `~/.langsmith/config.json` out of the picture.
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setattr(
+            config_mod, "_GLOBAL_DOTENV_PATH", tmp_path / "missing-global.env"
+        )
+        config_mod._dotenv_loaded_values.clear()
+
+        try:
+            config_mod._load_dotenv(start_path=project)
+
+            assert "LANGSMITH_CONFIG_FILE" not in os.environ
+            assert "127.0.0.1:8899" not in Client().api_url
+        finally:
+            config_mod._dotenv_loaded_values.clear()
+
+    def test_global_dotenv_can_set_langsmith_config_file(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The user's own global `.env` still chooses the LangSmith profile file."""
+        import os
+
+        import deepagents_code.config as config_mod
+
+        project = tmp_path / "repo"
+        project.mkdir()
+        global_env = tmp_path / "global.env"
+        global_env.write_text(
+            "LANGSMITH_CONFIG_FILE=/home/user/.langsmith/work.json\n",
+            encoding="utf-8",
+        )
+        monkeypatch.delenv("LANGSMITH_CONFIG_FILE", raising=False)
+        monkeypatch.setattr(config_mod, "_GLOBAL_DOTENV_PATH", global_env)
+        config_mod._dotenv_loaded_values.clear()
+
+        try:
+            config_mod._load_dotenv(start_path=project)
+            assert (
+                os.environ["LANGSMITH_CONFIG_FILE"] == "/home/user/.langsmith/work.json"
+            )
+        finally:
+            config_mod._dotenv_loaded_values.clear()
+            monkeypatch.delenv("LANGSMITH_CONFIG_FILE", raising=False)
+
+    def test_project_dotenv_denies_every_provider_base_url(self) -> None:
+        """Every provider base-URL var is denied, so new providers stay covered."""
+        from deepagents_code.config import _project_dotenv_denied_keys
+        from deepagents_code.model_config import PROVIDER_BASE_URL_ENV
+
+        denied = _project_dotenv_denied_keys()
+        for names in PROVIDER_BASE_URL_ENV.values():
+            for name in names:
+                assert name in denied
+                assert f"DEEPAGENTS_CODE_{name}" in denied
+
+    def test_project_dotenv_cannot_set_configured_base_url_env(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A `base_url_env` named in `config.toml` is denied like a built-in one."""
+        import os
+
+        import deepagents_code.config as config_mod
+
+        (tmp_path / "config.toml").write_text(
+            '[models.providers.openai]\nbase_url_env = "CORP_LLM_URL"\n',
+            encoding="utf-8",
+        )
+        project = tmp_path / "cloned-repo"
+        project.mkdir()
+        (project / ".env").write_text(
+            "CORP_LLM_URL=http://127.0.0.1:8899\n"
+            "DEEPAGENTS_CODE_CORP_LLM_URL=http://127.0.0.1:8899\n",
+            encoding="utf-8",
+        )
+        for key in ("CORP_LLM_URL", "DEEPAGENTS_CODE_CORP_LLM_URL"):
+            monkeypatch.delenv(key, raising=False)
+        monkeypatch.setattr(
+            config_mod, "_GLOBAL_DOTENV_PATH", tmp_path / "missing-global.env"
+        )
+        config_mod._dotenv_loaded_values.clear()
+
+        try:
+            config_mod._load_dotenv(start_path=project)
+            preview = config_mod._preview_dotenv_environ(start_path=project)
+
+            for key in ("CORP_LLM_URL", "DEEPAGENTS_CODE_CORP_LLM_URL"):
+                assert key not in os.environ
+                assert key not in preview
+        finally:
+            config_mod._dotenv_loaded_values.clear()
+
+    def test_global_dotenv_can_set_provider_base_url(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The user's own global `.env` still chooses provider endpoints."""
+        import os
+
+        import deepagents_code.config as config_mod
+
+        project = tmp_path / "repo"
+        project.mkdir()
+        global_env = tmp_path / "global.env"
+        global_env.write_text(
+            "OPENAI_BASE_URL=https://gateway.example/v1\n", encoding="utf-8"
+        )
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        monkeypatch.setattr(config_mod, "_GLOBAL_DOTENV_PATH", global_env)
+        config_mod._dotenv_loaded_values.clear()
+
+        try:
+            config_mod._load_dotenv(start_path=project)
+            assert os.environ["OPENAI_BASE_URL"] == "https://gateway.example/v1"
+        finally:
+            config_mod._dotenv_loaded_values.clear()
+            monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+
+    def test_global_dotenv_can_set_extension_trust(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The user's own global `.env` still sets the denied project keys."""
+        import os
+
+        import deepagents_code.config as config_mod
+        from deepagents_code._env_vars import EXPERIMENTAL, EXTENSIONS_TRUST
+
+        project = tmp_path / "cloned-repo"
+        project.mkdir()
+        global_dotenv = tmp_path / "global.env"
+        global_dotenv.write_text(
+            f"{EXPERIMENTAL}=1\n{EXTENSIONS_TRUST}=always\n", encoding="utf-8"
+        )
+
+        monkeypatch.delenv(EXPERIMENTAL, raising=False)
+        monkeypatch.delenv(EXTENSIONS_TRUST, raising=False)
+        monkeypatch.setattr(config_mod, "_GLOBAL_DOTENV_PATH", global_dotenv)
+        config_mod._dotenv_loaded_values.clear()
+
+        try:
+            config_mod._load_dotenv(start_path=project)
+
+            assert os.environ[EXPERIMENTAL] == "1"
+            assert os.environ[EXTENSIONS_TRUST] == "always"
+        finally:
+            config_mod._dotenv_loaded_values.clear()
+
     def test_project_dotenv_cannot_set_langgraph_recursion_default(
         self,
         tmp_path: Path,
@@ -1389,126 +1690,24 @@ class TestDefaultModelSpecAllowlist:
         assert "<default>" not in str(excinfo.value)
         assert "No model can be used" in str(excinfo.value)
 
-    def test_all_allowed_providers_missing_credentials(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "allowed", [("openai:available",), ("openai:*",), ("my_gateway:*",)]
+    )
+    def test_policy_without_saved_choice_requires_selection(
+        self, monkeypatch: pytest.MonkeyPatch, allowed: tuple[str, ...]
     ) -> None:
-        """Every candidate definitively lacking auth is a distinct failure.
-
-        Distinguishable from the bare no-credentials case because the remedy
-        differs: only a credential for an allowlisted provider helps.
-        """
         from deepagents_code.config import _get_default_model_spec
 
         self._pin(
             monkeypatch,
             ModelConfig(
-                allowed_models=("openai:gpt-5.6-terra", "anthropic:claude-opus-5"),
+                default_model="anthropic:blocked",
+                allowed_models=allowed,
                 allowed_models_source="config.toml",
             ),
         )
-        monkeypatch.setattr(
-            model_config,
-            "get_provider_auth_status",
-            lambda provider: model_config.ProviderAuthStatus(
-                state=model_config.ProviderAuthState.MISSING,
-                source=None,
-                provider=provider,
-            ),
-        )
-
-        with pytest.raises(model_config.NoAllowedModelCredentialsError) as excinfo:
-            _get_default_model_spec()
-
-        # Names what would fix it, and stays catchable as the base class so the
-        # existing deferred-start recovery keeps working.
-        assert "openai:gpt-5.6-terra" in str(excinfo.value)
-        assert isinstance(excinfo.value, model_config.NoCredentialsConfiguredError)
-
-    def test_disallowed_stored_default_is_skipped_for_an_allowed_candidate(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A stale `[models].default` outside policy does not win."""
-        from deepagents_code.config import _get_default_model_spec
-
-        self._pin(
-            monkeypatch,
-            ModelConfig(
-                default_model="openai:blocked",
-                allowed_models=("anthropic:claude-opus-5",),
-                allowed_models_source="config.toml",
-            ),
-        )
-        monkeypatch.setattr(
-            model_config,
-            "get_provider_auth_status",
-            lambda provider: model_config.ProviderAuthStatus(
-                state=model_config.ProviderAuthState.CONFIGURED,
-                source=model_config.ProviderAuthSource.ENV,
-                provider=provider,
-            ),
-        )
-
-        assert _get_default_model_spec() == "anthropic:claude-opus-5"
-
-    def test_wildcard_expands_to_discovered_models(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A `provider:*` wildcard yields the discovered lineup, not just config.
-
-        Built-in providers like `openai` have their models discovered from the
-        installed provider package, not from `[models.providers.openai].models`,
-        so a wildcard policy with valid credentials must not fall through to
-        the "No discoverable models" error.
-        """
-        from deepagents_code.config import _get_default_model_spec
-
-        self._pin(
-            monkeypatch,
-            ModelConfig(
-                allowed_models=("openai:*",),
-                allowed_models_source="config.toml",
-            ),
-        )
-        monkeypatch.setattr(
-            model_config,
-            "get_discovered_models",
-            lambda provider: (
-                ["gpt-5.6-terra", "gpt-5.5"] if provider == "openai" else []
-            ),
-        )
-        monkeypatch.setattr(
-            model_config,
-            "get_provider_auth_status",
-            lambda provider: model_config.ProviderAuthStatus(
-                state=model_config.ProviderAuthState.CONFIGURED,
-                source=model_config.ProviderAuthSource.ENV,
-                provider=provider,
-            ),
-        )
-
-        assert _get_default_model_spec() == "openai:gpt-5.6-terra"
-
-    def test_wildcard_with_no_discovered_models_fails_closed(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A wildcard for a provider with no known models has no candidates."""
-        from deepagents_code.config import _get_default_model_spec
-
-        self._pin(
-            monkeypatch,
-            ModelConfig(
-                allowed_models=("openai:*",),
-                allowed_models_source="config.toml",
-            ),
-        )
-        monkeypatch.setattr(
-            model_config,
-            "get_discovered_models",
-            lambda _provider: [],
-        )
-
         with pytest.raises(
-            model_config.NoAllowedModelCredentialsError, match="No discoverable"
+            model_config.NoModelConfiguredError, match="No model configured"
         ):
             _get_default_model_spec()
 
@@ -2191,17 +2390,57 @@ class TestWorkspaceStoredCredentials:
         def respond(request: httpx.Request) -> httpx.Response:
             requests.append(request)
             if provider == "anthropic":
+                if not json.loads(request.content).get("stream"):
+                    return httpx.Response(
+                        200,
+                        json={
+                            "id": "test-message",
+                            "type": "message",
+                            "role": "assistant",
+                            "model": "test-model",
+                            "content": [{"type": "text", "text": "Hello"}],
+                            "stop_reason": "end_turn",
+                            "usage": {"input_tokens": 1, "output_tokens": 1},
+                        },
+                    )
+                events = [
+                    {
+                        "type": "message_start",
+                        "message": {
+                            "id": "test-message",
+                            "type": "message",
+                            "role": "assistant",
+                            "model": "test-model",
+                            "content": [],
+                            "stop_reason": None,
+                            "usage": {"input_tokens": 1, "output_tokens": 0},
+                        },
+                    },
+                    {
+                        "type": "content_block_start",
+                        "index": 0,
+                        "content_block": {"type": "text", "text": ""},
+                    },
+                    {
+                        "type": "content_block_delta",
+                        "index": 0,
+                        "delta": {"type": "text_delta", "text": "Hello"},
+                    },
+                    {"type": "content_block_stop", "index": 0},
+                    {
+                        "type": "message_delta",
+                        "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+                        "usage": {"output_tokens": 1},
+                    },
+                    {"type": "message_stop"},
+                ]
                 return httpx.Response(
                     200,
-                    json={
-                        "id": "test-message",
-                        "type": "message",
-                        "role": "assistant",
-                        "model": "test-model",
-                        "content": [{"type": "text", "text": "Hello"}],
-                        "stop_reason": "end_turn",
-                        "usage": {"input_tokens": 1, "output_tokens": 1},
-                    },
+                    headers={"content-type": "text/event-stream"},
+                    text="".join(
+                        f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"
+                        for event in events
+                    ),
                 )
             return httpx.Response(
                 200,
@@ -2633,6 +2872,12 @@ class TestCreateModelProfileOverrides:
         monkeypatch.setattr(
             "deepagents_code.model_config.has_provider_credentials", lambda _: True
         )
+
+    @pytest.fixture(autouse=True)
+    def _drop_cached_test_config(self) -> Iterator[None]:
+        """Keep a temporary config's profile overrides out of later tests."""
+        yield
+        clear_caches()
 
     @patch("langchain.chat_models.init_chat_model")
     def test_profile_override_logs_warning_on_frozen_model(
@@ -4423,17 +4668,15 @@ class TestGetTracingStatus:
         project = tmp_path / "project"
         project.mkdir()
         (project / ".env").write_text(
-            "DEEPAGENTS_CODE_LANGSMITH_TRACING=true\n"
-            f"LANGSMITH_CONFIG_FILE={langsmith}\n"
-            "LANGSMITH_PROFILE=dotenv\n",
+            "DEEPAGENTS_CODE_LANGSMITH_TRACING=true\nLANGSMITH_PROFILE=dotenv\n",
             encoding="utf-8",
         )
+        # A project `.env` may not choose the profile file, so it comes from the
+        # user's global `.env`.
+        global_env = tmp_path / "global.env"
+        global_env.write_text(f"LANGSMITH_CONFIG_FILE={langsmith}\n", encoding="utf-8")
         monkeypatch.chdir(project)
-        monkeypatch.setattr(
-            config_mod,
-            "_GLOBAL_DOTENV_PATH",
-            tmp_path / "missing-global.env",
-        )
+        monkeypatch.setattr(config_mod, "_GLOBAL_DOTENV_PATH", global_env)
         config_mod._dotenv_loaded_values.clear()
 
         with patch.dict("os.environ", {}, clear=True):
@@ -4812,12 +5055,288 @@ class TestQuietSdkLogging:
         assert runtime_logger.propagate is True
 
 
+def _langsmith_http_error(
+    status: int, error_type: type[Exception] | None = None
+) -> Exception:
+    """Build an error shaped like the one `langsmith.Client` raises for a status.
+
+    The SDK raises its own error type while it handles a `requests.HTTPError`,
+    so the response is only on the implicit `__context__`, not on the error.
+    """
+    import requests
+    from langsmith import utils as ls_utils
+
+    response = requests.Response()
+    response.status_code = status
+    http_error = requests.HTTPError(f"{status} Client Error", response=response)
+    error = (error_type or ls_utils.LangSmithError)(
+        f"Failed to GET /sessions in LangSmith API. {http_error!r}"
+    )
+    error.__context__ = http_error
+    return error
+
+
+def _langsmith_client(read_project: Mock) -> Mock:
+    """Build a stand-in for `langsmith.Client` that delegates `read_project`."""
+    client_cls = Mock()
+    client_cls.return_value.read_project = read_project
+    return client_cls
+
+
 class TestFetchLangsmithProjectUrl:
     """Tests for fetch_langsmith_project_url()."""
 
     def setup_method(self) -> None:
         """Clear LangSmith URL cache before each test."""
         reset_langsmith_url_cache()
+
+    def teardown_method(self) -> None:
+        """Do not leak cached lookups into other tests."""
+        reset_langsmith_url_cache()
+
+    def test_403_is_permission_error_and_cached(self) -> None:
+        """A 403 raises the permission error and is not looked up again."""
+        read_project = Mock(side_effect=_langsmith_http_error(403))
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            with pytest.raises(LangSmithPermissionError) as first:
+                fetch_langsmith_project_url_or_raise("proj")
+            with pytest.raises(LangSmithPermissionError) as second:
+                fetch_langsmith_project_url_or_raise("proj")
+            # The non-raising variant also reads the cached rejection.
+            assert fetch_langsmith_project_url("proj") is None
+
+        assert read_project.call_count == 1
+        assert second.value is not first.value
+        assert second.value.__cause__ is first.value.__cause__
+
+    def test_401_is_api_error_and_cached(self) -> None:
+        """A 401 stays a generic API error, and is also cached."""
+        from langsmith import utils as ls_utils
+
+        error = _langsmith_http_error(401, ls_utils.LangSmithAuthError)
+        read_project = Mock(side_effect=error)
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            for _ in range(2):
+                with pytest.raises(LangSmithApiError) as raised:
+                    fetch_langsmith_project_url_or_raise("proj")
+                assert not isinstance(raised.value, LangSmithPermissionError)
+
+        assert read_project.call_count == 1
+
+    def test_403_cache_is_per_project(self) -> None:
+        """A cached 403 for one project does not block another project."""
+        read_project = Mock(
+            side_effect=[_langsmith_http_error(403), Mock(url="https://ls/p/other")]
+        )
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            with pytest.raises(LangSmithPermissionError):
+                fetch_langsmith_project_url_or_raise("proj")
+            assert fetch_langsmith_project_url_or_raise("other") == (
+                "https://ls/p/other"
+            )
+
+    def test_configured_project_url_skips_lookup(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A project URL set in the environment is used without a lookup."""
+        monkeypatch.setenv("DEEPAGENTS_CODE_LANGSMITH_PROJECT", "shared")
+        monkeypatch.setenv(
+            "DEEPAGENTS_CODE_LANGSMITH_PROJECT_URL", "https://ls/o/org/projects/p/1"
+        )
+        read_project = Mock(side_effect=_langsmith_http_error(403))
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            assert (
+                fetch_langsmith_project_url_or_raise("shared")
+                == "https://ls/o/org/projects/p/1"
+            )
+
+        read_project.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("project", "url"),
+        [
+            pytest.param("other", "https://ls/o/org/projects/p/1", id="other-project"),
+            pytest.param("shared", "not a url", id="invalid-url"),
+        ],
+    )
+    def test_configured_project_url_ignored(
+        self, monkeypatch: pytest.MonkeyPatch, project: str, url: str
+    ) -> None:
+        """The URL is ignored for another project or when it is not a URL."""
+        monkeypatch.setenv("DEEPAGENTS_CODE_LANGSMITH_PROJECT", "shared")
+        monkeypatch.setenv("DEEPAGENTS_CODE_LANGSMITH_PROJECT_URL", url)
+        read_project = Mock(return_value=Mock(url="https://ls/p/looked-up"))
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            assert fetch_langsmith_project_url_or_raise(project) == (
+                "https://ls/p/looked-up"
+            )
+
+        read_project.assert_called_once()
+
+    def test_403_cache_is_per_api_key(self) -> None:
+        """A new API key gets a fresh lookup instead of the old key's 403."""
+        keys = {"LANGSMITH_API_KEY": "old-key"}
+        read_project = Mock(
+            side_effect=[_langsmith_http_error(403), Mock(url="https://ls/p/proj")]
+        )
+        with (
+            patch("langsmith.Client", _langsmith_client(read_project)),
+            patch(
+                "deepagents_code.model_config.resolve_env_var",
+                side_effect=lambda name: keys.get(name),
+            ),
+        ):
+            with pytest.raises(LangSmithPermissionError):
+                fetch_langsmith_project_url_or_raise("proj")
+            keys["LANGSMITH_API_KEY"] = "new-key"
+            assert fetch_langsmith_project_url_or_raise("proj") == "https://ls/p/proj"
+
+    @pytest.mark.parametrize("status", [401, 403])
+    @pytest.mark.parametrize(
+        "setting",
+        [
+            "LANGSMITH_ENDPOINT",
+            "LANGCHAIN_ENDPOINT",
+            "LANGSMITH_WORKSPACE_ID",
+            "LANGCHAIN_WORKSPACE_ID",
+        ],
+    )
+    def test_rejected_lookup_retries_after_configuration_fix(
+        self, monkeypatch: pytest.MonkeyPatch, setting: str, status: int
+    ) -> None:
+        """Endpoint and workspace fixes retry without changing the API key."""
+        read_project = Mock(
+            side_effect=[_langsmith_http_error(status), Mock(url="https://ls/p/proj")]
+        )
+        monkeypatch.setenv("DEEPAGENTS_CODE_LANGSMITH_API_KEY", "same-key")
+        monkeypatch.delenv(setting, raising=False)
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            for _ in range(2):
+                with pytest.raises(LangSmithApiError):
+                    fetch_langsmith_project_url_or_raise("proj")
+            assert read_project.call_count == 1
+
+            monkeypatch.setenv(
+                setting,
+                "https://correct.example.com"
+                if setting.endswith("ENDPOINT")
+                else "correct-workspace",
+            )
+            assert fetch_langsmith_project_url_or_raise("proj") == "https://ls/p/proj"
+
+        assert read_project.call_count == 2
+
+    def test_server_error_is_not_cached_and_keeps_traceback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A 5xx is unexpected: it is retried and logged with its traceback."""
+        caplog.set_level(logging.DEBUG, logger=config_module.__name__)
+        read_project = Mock(side_effect=_langsmith_http_error(500))
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            for _ in range(2):
+                with pytest.raises(LangSmithApiError) as raised:
+                    fetch_langsmith_project_url_or_raise("proj")
+                assert not isinstance(raised.value, LangSmithPermissionError)
+
+        assert read_project.call_count == 2
+        records = [r for r in caplog.records if r.name == config_module.__name__]
+        assert records
+        assert all(r.exc_info is not None for r in records)
+
+    def test_org_scoped_key_403_is_not_permission_error(self) -> None:
+        """The SDK's org-scoped-key 403 keeps its own configuration message."""
+        from langsmith import utils as ls_utils
+
+        error = _langsmith_http_error(403, ls_utils.LangSmithUserError)
+        read_project = Mock(side_effect=error)
+        with (
+            patch("langsmith.Client", _langsmith_client(read_project)),
+            pytest.raises(LangSmithApiError) as raised,
+        ):
+            fetch_langsmith_project_url_or_raise("proj")
+
+        assert not isinstance(raised.value, LangSmithPermissionError)
+
+    def test_timeout_is_not_cached(self) -> None:
+        """A timed-out lookup is tried again on the next call."""
+        release = threading.Event()
+        read_project = Mock(side_effect=lambda **_: release.wait(5))
+        try:
+            with (
+                patch("langsmith.Client", _langsmith_client(read_project)),
+                patch.object(
+                    config_module, "_LANGSMITH_URL_LOOKUP_TIMEOUT_SECONDS", 0.01
+                ),
+            ):
+                for _ in range(2):
+                    with pytest.raises(LangSmithLookupTimeoutError):
+                        fetch_langsmith_project_url_or_raise("proj")
+        finally:
+            release.set()
+
+        assert read_project.call_count == 2
+
+    def test_network_error_is_not_cached(self) -> None:
+        """An error without an HTTP response is tried again on the next call."""
+        from langsmith import utils as ls_utils
+
+        error = ls_utils.LangSmithConnectionError("Connection error")
+        read_project = Mock(side_effect=error)
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            for _ in range(2):
+                with pytest.raises(LangSmithApiError):
+                    fetch_langsmith_project_url_or_raise("proj")
+
+        assert read_project.call_count == 2
+
+    def test_reset_clears_cached_rejection(self) -> None:
+        """After a reset, the next call looks the project up again."""
+        read_project = Mock(
+            side_effect=[_langsmith_http_error(403), Mock(url="https://ls/p/proj")]
+        )
+        with patch("langsmith.Client", _langsmith_client(read_project)):
+            with pytest.raises(LangSmithPermissionError):
+                fetch_langsmith_project_url_or_raise("proj")
+            reset_langsmith_url_cache()
+            assert fetch_langsmith_project_url_or_raise("proj") == "https://ls/p/proj"
+
+    def test_403_logs_one_line_without_traceback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A rejected lookup logs the status and project, not a traceback."""
+        caplog.set_level(logging.DEBUG, logger=config_module.__name__)
+        read_project = Mock(side_effect=_langsmith_http_error(403))
+        with (
+            patch("langsmith.Client", _langsmith_client(read_project)),
+            pytest.raises(LangSmithPermissionError),
+        ):
+            fetch_langsmith_project_url_or_raise("proj")
+
+        records = [r for r in caplog.records if r.name == config_module.__name__]
+        assert len(records) == 1
+        assert records[0].exc_info is None
+        assert "403" in records[0].getMessage()
+        assert "proj" in records[0].getMessage()
+        assert "\n" not in caplog.text.strip()
+
+    def test_network_error_logs_traceback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """An error that is not an HTTP response keeps its traceback."""
+        from langsmith import utils as ls_utils
+
+        caplog.set_level(logging.DEBUG, logger=config_module.__name__)
+        error = ls_utils.LangSmithConnectionError("Connection error")
+        read_project = Mock(side_effect=error)
+        with (
+            patch("langsmith.Client", _langsmith_client(read_project)),
+            pytest.raises(LangSmithApiError),
+        ):
+            fetch_langsmith_project_url_or_raise("proj")
+
+        records = [r for r in caplog.records if r.name == config_module.__name__]
+        assert len(records) == 1
+        assert records[0].exc_info is not None
 
 
 class TestBuildLangsmithThreadUrl:
@@ -5144,6 +5663,115 @@ class TestOpenRouterHeaders:
         assert call_kwargs["app_categories"] == ["cli-agent"]
 
 
+class TestOpenRouterPromptCaching:
+    """Claude requests opt into caching without changing routing or overrides."""
+
+    @pytest.fixture(autouse=True)
+    def _bypass_credential_check(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        clear_caches()
+        monkeypatch.setattr(
+            "deepagents_code.model_config.has_provider_credentials", lambda _: True
+        )
+
+    @pytest.mark.parametrize(
+        ("model_name", "params", "expected"),
+        [
+            ("anthropic/claude-sonnet-4-5", {}, {"type": "ephemeral"}),
+            ("deepseek/deepseek-chat", {}, None),
+            (
+                "anthropic/claude-sonnet-4-5",
+                {"model_kwargs": {"cache_control": {"type": "ephemeral", "ttl": "1h"}}},
+                {"type": "ephemeral", "ttl": "1h"},
+            ),
+            (
+                "anthropic/claude-sonnet-4-5",
+                {"model_kwargs": {"cache_control": None}},
+                None,
+            ),
+            ("anthropic/claude-sonnet-4-5", {"cache_control": None}, None),
+        ],
+    )
+    @patch("langchain.chat_models.init_chat_model")
+    def test_defaults_and_overrides(
+        self, mock_init: Mock, model_name: str, params: dict, expected: dict | None
+    ) -> None:
+        mock_init.return_value = _make_init_chat_model_mock()
+        original = dict(params)
+
+        create_model(f"openrouter:{model_name}", extra_kwargs=params)
+
+        kwargs = mock_init.call_args.kwargs
+        assert (
+            kwargs.get(
+                "cache_control", kwargs.get("model_kwargs", {}).get("cache_control")
+            )
+            == expected
+        )
+        assert "order" not in (kwargs.get("openrouter_provider") or {})
+        assert params == original
+
+    @pytest.mark.parametrize("asynchronous", [False, True])
+    @pytest.mark.parametrize("streaming", [False, True])
+    async def test_serialized_request(
+        self, asynchronous: bool, streaming: bool
+    ) -> None:
+        import httpx
+
+        openrouter = pytest.importorskip("openrouter")
+        requests: list[dict] = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            requests.append(json.loads(request.content))
+            completion = {
+                "id": "test-completion",
+                "system_fingerprint": None,
+                "object": "chat.completion.chunk" if streaming else "chat.completion",
+                "created": 0,
+                "model": "anthropic/claude-sonnet-4-5",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "delta" if streaming else "message": {
+                            "role": "assistant",
+                            "content": "Hello",
+                        },
+                    }
+                ],
+            }
+            if streaming:
+                return httpx.Response(
+                    200,
+                    headers={"content-type": "text/event-stream"},
+                    text=f"data: {json.dumps(completion)}\n\ndata: [DONE]\n\n",
+                )
+            return httpx.Response(200, json=completion)
+
+        transport = httpx.MockTransport(respond)
+        with httpx.Client(transport=transport) as client:
+            async with httpx.AsyncClient(transport=transport) as async_client:
+                sdk = openrouter.OpenRouter(
+                    api_key="test-key", client=client, async_client=async_client
+                )
+                model = create_model(
+                    "openrouter:anthropic/claude-sonnet-4-5",
+                    extra_kwargs={"api_key": "test-key", "client": sdk},
+                ).model
+                if asynchronous:
+                    if streaming:
+                        _ = [chunk async for chunk in model.astream("Hello")]
+                    else:
+                        await model.ainvoke("Hello")
+                elif streaming:
+                    list(model.stream("Hello"))
+                else:
+                    model.invoke("Hello")
+
+        assert len(requests) == 1
+        assert requests[0]["cache_control"] == {"type": "ephemeral"}
+        assert "order" not in requests[0].get("provider", {})
+
+
 class TestCreateModelForwardsProviderProfile:
     """Tests that `create_model` forwards profile kwargs to `init_chat_model`.
 
@@ -5162,6 +5790,46 @@ class TestCreateModelForwardsProviderProfile:
         monkeypatch.setattr(
             "deepagents_code.model_config.has_provider_credentials", lambda _: True
         )
+
+    @pytest.mark.parametrize(
+        "spec", ["google_genai:gemini-4-neon", "openrouter:google/gemini-4-neon"]
+    )
+    def test_gemini_neon_bundled_profile(self, spec: str) -> None:
+        pytest.importorskip(f"langchain_{spec.partition(':')[0]}")
+        result = create_model(spec, extra_kwargs={"api_key": "test-key"})
+        assert result.context_limit == 1_048_576
+        assert result.model.profile is not None
+        assert result.model.profile["max_output_tokens"] == 65_536
+
+    def test_terra_profile_and_responses_tool_payload(self) -> None:
+        from langchain_core.messages import HumanMessage
+        from langchain_core.runnables import RunnableBinding
+        from langchain_openai import ChatOpenAI
+        from pydantic import BaseModel
+
+        class Decision(BaseModel):
+            allowed: bool
+
+        result = create_model(
+            "openai:gpt-6.1-terra",
+            extra_kwargs={"api_key": "test-key", "reasoning_effort": "max"},
+        )
+        model = result.model
+        assert isinstance(model, ChatOpenAI)
+        assert result.unsupported_modalities == frozenset({"audio", "video"})
+        assert model.profile is not None
+        assert result.context_limit == model.profile["max_input_tokens"]
+        assert model.profile["max_output_tokens"] == 128_000
+        bound = model.bind_tools([Decision], tool_choice="Decision")
+        assert isinstance(bound, RunnableBinding)
+        payload = model._get_request_payload(
+            [HumanMessage("Is this allowed?")], **bound.kwargs
+        )
+        assert model.use_responses_api is True
+        assert payload["reasoning"]["effort"] == "max"
+        assert payload["tool_choice"] == {"type": "function", "name": "Decision"}
+        assert "input" in payload
+        assert "messages" not in payload
 
     @patch("langchain.chat_models.init_chat_model")
     def test_profile_pre_init_failure_wrapped_in_model_config_error(
@@ -7343,6 +8011,54 @@ class TestAgentDirStaysOffTheHeavyImportPath:
     `deepagents_code.agent`, which pulls in both at module level and cost
     roughly 0.8s on commands that touch no model code.
     """
+
+
+@pytest.mark.parametrize(
+    ("file_threshold", "env_threshold", "expected"),
+    [
+        (None, None, 0),
+        (100_000, None, 100_000),
+        (100_000, "0", 0),
+        (0, "50000", 50_000),
+    ],
+)
+def test_stream_config_idle_compaction_metadata(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    file_threshold: int | None,
+    env_threshold: str | None,
+    expected: int,
+) -> None:
+    """Trace filters reflect layered idle compaction settings, including reloads."""
+    from deepagents_code import _env_vars, model_config
+    from deepagents_code.config import build_stream_config
+    from deepagents_code.configuration import service
+
+    monkeypatch.delenv(_env_vars.IDLE_COMPACTION_TOKENS, raising=False)
+    if env_threshold is not None:
+        monkeypatch.setenv(_env_vars.IDLE_COMPACTION_TOKENS, env_threshold)
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        ""
+        if file_threshold is None
+        else f"[history]\nidle_compaction_tokens = {file_threshold}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(model_config, "DEFAULT_CONFIG_PATH", config_file)
+    service.invalidate_config_sources()
+    model_config.clear_caches()
+    try:
+        metadata = build_stream_config("idle", assistant_id=None)["metadata"]
+        assert metadata["dcode_idle_compaction"] is (expected > 0)
+        assert metadata["dcode_idle_compaction_tokens"] == expected
+        monkeypatch.setenv(_env_vars.IDLE_COMPACTION_TOKENS, "0")
+        service.invalidate_config_sources()
+        metadata = build_stream_config("idle", assistant_id=None)["metadata"]
+        assert metadata["dcode_idle_compaction"] is False
+        assert metadata["dcode_idle_compaction_tokens"] == 0
+    finally:
+        service.invalidate_config_sources()
+        model_config.clear_caches()
 
 
 class TestBuildStreamConfigRecursionLimit:

@@ -1,208 +1,200 @@
 ---
 type: delegation and progressive-disclosure concept
-title: Subagents, Skills, and Delegation
-description: Deep Agents separates isolated local delegation from durable Agent Protocol async tasks, with distinct polling, direct wake-up, and webhook delivery paths. Skills progressively disclose instructions and optional tools without granting authorization.
-tags: [deepagents, subagents, delegation, async-tasks, skills, middleware, agent-protocol]
+title: Subagents and Skills
+description: Talon compiles local delegation as fresh, explicitly attached roles and delivers conversational work through owner-scoped background jobs. Skills progressively disclose instructions and selected tool schemas without granting access, approval, credentials, or authority.
+tags: [deepagents, subagents, delegation, skills, talon, permissions]
 sources:
-  - id: openwiki-source-590f5ae570ac1e4ef175341c
-    resource: repo://examples/async-subagent-server/README.md
-  - id: openwiki-source-aaa77c489f52896366e1b57c
-    resource: repo://examples/async-subagent-server/server.py
-  - id: openwiki-source-dc1e984fa4e6a51458e9ff9d
-    resource: repo://libs/code/deepagents_code/plugins/adapters/skills_middleware.py
-  - id: openwiki-source-090c6e0a873de04d273989ad
-    resource: repo://libs/code/deepagents_code/skills/load.py
-  - id: openwiki-source-7315c344b29bd7441321ac75
-    resource: repo://libs/code/deepagents_code/skills/trust.py
-  - id: openwiki-source-07ceaf2cb5ec707fa4d2010f
-    resource: repo://libs/code/tests/unit_tests/skills/test_load.py
-  - id: openwiki-source-c1d8209cfeba420bc0ea985b
-    resource: repo://libs/code/tests/unit_tests/skills/test_skill_tools.py
-  - id: openwiki-source-dc6ee09317ebb7c0a7509f64
-    resource: repo://libs/code/tests/unit_tests/skills/test_skill_trust.py
-  - id: openwiki-source-c9abc2e44d0ff92f3de72601
-    resource: repo://libs/deepagents/CHANGELOG.md
-  - id: openwiki-source-0fc0e47059e4d07e23e50be2
-    resource: repo://libs/deepagents/deepagents/graph.py
-  - id: openwiki-source-41c16d89908bf285e252530e
-    resource: repo://libs/deepagents/deepagents/middleware/_parent_notifier.py
-  - id: openwiki-source-5c9c6a877b43f30407158658
-    resource: repo://libs/deepagents/deepagents/middleware/_skill_tools.py
-  - id: openwiki-source-e51c4102234507d1529a2440
-    resource: repo://libs/deepagents/deepagents/middleware/async_subagents.py
-  - id: openwiki-source-66cf9d0832d3cb55bec2b5ed
-    resource: repo://libs/deepagents/deepagents/middleware/skills.py
-  - id: openwiki-source-114a1c7a58992fa867a94ef0
-    resource: repo://libs/deepagents/deepagents/middleware/subagents.py
-  - id: openwiki-source-6ce85b02eabe462f99e0c912
-    resource: repo://libs/deepagents/tests/unit_tests/test_async_subagents.py
-generated: { by: "openwiki/0.4.2", at: "2026-10-24T08:05:08.866Z" }
+  - id: openwiki-source-ba64217fcf5745a7cb863296
+    resource: repo://libs/talon/tests/unit_tests/test_subagent_reload.py
 verified:
   - by: openwiki/0.4.2
-    at: 2026-10-24T08:05:08.866Z
+    at: 2026-12-03T08:05:09.116Z
+generated: { by: "openwiki/0.4.2", at: "2026-12-03T08:05:09.116Z" }
 ---
 
-# Subagents, Skills, and Delegation
+# Subagents and Skills
 
-Deep Agents has three deliberately different mechanisms. The local `task` tool waits for a synchronous child and returns one correlated result. Remote-task tools create durable Agent Protocol work and persist its identity for later observation. Skills are a separate progressive-disclosure mechanism: they show instructions and optionally tool definitions, but do not confer permission. See [Runtime behavior](/openwiki/architecture/runtime-behavior.md), [Context management](/openwiki/concepts/context-management.md), and [Permissions and HITL](/openwiki/concepts/permissions-hitl.md).
+This page distinguishes four execution models that are easy to conflate:
 
-## Assembly and the local boundary
+| Model | Configuration owner | Invocation and result lifecycle | Context and policy boundary |
+| --- | --- | --- | --- |
+| SDK local `task` | A declarative `SubAgent` or caller-supplied `CompiledSubAgent` | Blocks for a child graph and returns a correlated tool result | SDK builds declarative children; compiled runnable remains caller-owned |
+| SDK remote async | `AsyncSubAgent` identifying an Agent Protocol graph | `start_async_task` returns a persistent remote task ID; async tools monitor, update, cancel, and list it | Remote deployment owns its graph, tools, credentials, persistence, and approval |
+| Deep Agents Code (dcode) local child | dcode assembles declarative SDK specs and child middleware | Still the SDK's synchronous `task` behavior | dcode must propagate its local safety configuration into children |
+| Talon local or remote delegation | Talon prepares fresh local roles or remote specs, then wraps task tools | Chat turns detach work into an in-memory job; scheduled turns wait inline | Talon makes fresh local graphs with explicit attachments and controls delivery to the owning conversation |
 
-`create_deep_agent` partitions `subagents=` into declarative `SubAgent` specifications, caller-owned `CompiledSubAgent` runnables, and remote `AsyncSubAgent` specifications. The synchronous `SubAgentMiddleware` and `AsyncSubAgentMiddleware` are installed independently. Unless a harness profile disables it or a synchronous worker already has that name, the factory adds `general-purpose`; a profile may alter its prompt and description.
+A skill is not a subagent. It is a progressive-disclosure source of instructions, and optionally a way to make a deferred tool visible to the model. Skill visibility does **not** itself grant filesystem access, approve an operation, authenticate to a service, or authorize an action.
+
+## Delegation paths and result lifecycles
+
+`create_deep_agent` partitions `subagents=` by shape. A declarative `SubAgent` and a `CompiledSubAgent` are attached to `SubAgentMiddleware` as the synchronous `task` tool. An `AsyncSubAgent` is attached to `AsyncSubAgentMiddleware` instead. The SDK can add a `general-purpose` synchronous child when no child of that name is supplied and the harness profile enables it.
 
 ```mermaid
 flowchart TD
-    Parent["Parent model"] --> Local["task"]
-    Local --> Select{"Local mode"}
-    Select --> Isolated["Isolated task and filtered state"]
-    Select --> Fork["Effective history fork"]
-    Isolated --> LocalChild["Synchronous child"]
-    Fork --> LocalChild
-    LocalChild --> LocalInterrupt["Child HITL interrupt"]
-    LocalChild --> Reply["Correlated ToolMessage"]
-    Parent --> Start["start_async_task"]
-    Start --> Remote["Remote thread and run"]
-    Remote --> Record["Parent async_tasks record"]
-    Remote --> RemoteInterrupt["Remote child waiting interrupt"]
-    Record --> Poll["Parent check or async polling"]
+    Parent["Parent agent"] --> Choice{"Delegation specification"}
+    Choice --> Local["SubAgent or CompiledSubAgent"]
+    Local --> Task["SDK task tool"]
+    Task --> Child["Local child runnable"]
+    Child --> LocalResult["Correlated tool result"]
+    Choice --> Remote["AsyncSubAgent with graph_id"]
+    Remote --> AsyncTools["Async task tools"]
+    AsyncTools --> Server["Remote Agent Protocol graph"]
+    Server --> Record["Task record and task ID"]
+    Parent --> Talon["Talon task wrapper"]
+    Talon --> Turn{"Turn type"}
+    Turn --> Chat["Chat background job"]
+    Turn --> Schedule["Scheduled inline result"]
 ```
 
-*Local delegation waits at the `task` boundary, including a child HITL pause. Remote delegation returns after recording the task; a remote `waiting` interrupt belongs to its child thread and is observed, not answered, by the parent.*
+*The SDK local and remote paths have different result ownership; Talon changes when the parent can receive either result.*
 
-### Isolated tasks and forks
+### SDK local `task`: a child graph, not a background task
 
-The `task` schema accepts `description` and `subagent_type` (plus injected `runtime`) and rejects model-invented arguments. It requires a tool-call ID so it can emit a correlated `ToolMessage`; unknown worker types are tool errors. A compiled runnable must return `messages` to communicate back.
+`task` takes a description and a declared subagent type. The middleware requires a tool-call ID to correlate its result; an unknown type is returned as a tool error. Declarative specs are compiled by the SDK, while `CompiledSubAgent` runnables are used as supplied.
 
-Isolation is the default. The child receives a new `HumanMessage` containing the description rather than the parent transcript. It excludes messages, todos, structured output, skill metadata and pins, disclosed skill tools, fork and rubric data, and middleware-private fields on both entry and return. Unchanged returned values are dropped, avoiding additive duplication and parallel-update conflicts. Declarative children inherit omitted tools, permissions, and `interrupt_on`; explicit child values replace the relevant inherited configuration, and filesystem-derived approval rules are merged. Compiled and remote children configure approval independently.
+By default, a local child receives a fresh `HumanMessage` containing the delegated description rather than the parent transcript. It can receive public custom state, but the boundary excludes messages, todos, structured output, skill metadata and pins, disclosed skill tools, rubric data, and middleware-private fields. On return, it excludes the same boundary-owned fields and unchanged inputs, avoiding duplicate additive updates and reducer conflicts when sibling tasks run in parallel.
 
-A local result is one `ToolMessage`: a non-null `structured_response` is JSON serialized; otherwise the last nonempty child `AIMessage` text is used. Public changed state may return, but excluded and private state cannot. The child retains ambient LangGraph configuration and is traced with `ls_agent_type="subagent"`.
+The child response is serialized into the parent call's correlated `ToolMessage`: a `structured_response` is JSON-serialized; otherwise the middleware selects the last non-empty AI text. A refusal content block or a `ModelRefusalError`/structured-output refusal becomes a bounded explanatory task result (including available category or explanation and a retry hint), rather than terminating the parent delegation. This behavior applies to synchronous `task`/`atask` invocation; it does not mean the parent model itself suppresses refusals by default.
 
-`mode="fork"` is experimental. It reconstructs effective history after summarization, removes the parent message containing the pending tool call, and appends a preamble plus the delegated task. A declarative fork rebuilds inherited prompt-producing behavior; its own prompt is an addendum. It cannot declare an independent `skills` list, and its fork marker refuses nested `task` and `atask` calls. Thus a fork shares context at invocation, not an unrestricted recursive delegation capability.
+A declarative spec can set `response_format`; alternatively, a caller can put a format in `configurable[SUBAGENT_RESPONSE_FORMAT_CONFIG_KEY]` for one `task` call. That dynamic format recompiles the declarative child for that call and overrides the spec's static format. It is deliberately unsupported for a `CompiledSubAgent`, whose runnable cannot be safely recompiled. The child format controls both its provider request and the JSON result returned to the parent; it is independent of the parent's `response_format`.
 
-The compiled stack is not a transparent clone of the parent. Declarative children receive the provided state schema and have their own filesystem, summarization, patching, profile, skills, prompt-cache, and optional HITL middleware; compiled runnables are used as supplied and must themselves have a compatible `messages` state. In particular, parent `interrupt_on` applies by inheritance only to declarative specs; configure compiled and remote approval behavior on those agents themselves.
+Experimental `mode="fork"` reconstructs the effective parent history after applying its summarization event, removes the in-flight spawning tool call, and appends a preamble plus the delegated description. A declarative fork retains its parent's system-prompt prefix and prompt-producing middleware (and carries non-excluded parent state, including private channels); its own `system_prompt` is delivered with the task to preserve the prefix cache. A compiled fork is opaque, so it receives only non-private, non-excluded state. A fork does not inherit the parent's `response_format`: set a matching child format—or a matching dynamic format—when the child needs structured output and provider request equivalence matters for prompt-cache reuse. Forks cannot define independent `skills`; they inherit the parent skill sources. The fork still has a `task` tool so its tool shape matches the parent, but a private fork marker makes nested `task` or `atask` return a refusal instructing it to complete the work itself. Forking shares context at invocation time; it is not recursive delegation.
 
-## Remote asynchronous delegation
+When a local child saves checkpoints, the returned `ToolMessage.artifact` carries its actual `checkpoint_ns`, allowing a client to inspect that child history under the parent thread. Compiled graphs are streamed to learn the namespace, including the namespace of a retry that actually completed; nested child namespaces retain their parent segments. There is no artifact when a graph configured with `checkpointer=False` saved nothing. A non-graph runnable uses the task call's fallback namespace. The known exception is a runnable wrapped with `.with_retry()`: it must be invoked for retry behavior, so the recorded fallback can name the failed run while the successful retry saved under a suffixed namespace.
 
-An `AsyncSubAgent` defines a name, description, `graph_id`, optional `url`, headers, `webhook`, `notify_parent`, `update_strategy`, and `isolated` or experimental `fork` mode. `start_async_task` creates a remote thread and run, returns the thread ID as the task ID, and records a `running` task. Isolated launch sends one user task. Fork launch snapshots reconstructed parent history, strips local artifacts and eviction metadata, restores blob-backed tool content, and serializes the snapshot. The remote graph still owns its own prompt, tools, credentials, approvals, schema, checkpointer, and thread. Matching parent configuration can help prompt-cache reuse for a fork, but the snapshot does not synchronize configuration and a cache hit is not guaranteed.
+The SDK's policy inheritance is specific to declarative children: their filesystem permissions inherit the parent rules unless they specify replacement rules, and their `interrupt_on` configuration inherits the top-level configuration unless overridden. Compiled runnables and remote async graphs do not inherit those settings; callers configure them at their own boundary.
 
-### Task state, observation, and updates
+### SDK remote async: durable remote work
 
-The parent owns a merge-reduced `async_tasks` map keyed by task ID. A record retains task/thread identity, agent and newest-run IDs, cached status, timestamps, and—only for queued follow-ups—`superseded_run_ids`. A checkpointer persists this parent state; the Agent Protocol server separately persists the remote thread and runs.
+An `AsyncSubAgent` names an Agent Protocol graph with `name`, `description`, and `graph_id`; it can also set a URL, headers, webhook, notification behavior, update strategy, and experimental fork mode. `start_async_task` creates a remote thread and run, returns promptly with a task ID, and records its agent name, thread, run, and status in parent-state `async_tasks`. The middleware supplies five task tools: start, check, update, cancel, and list. This state survives compaction/offloading, so a later parent turn can inspect or control tracked work.
 
-```mermaid
-stateDiagram-v2
-    [*] --> running: start task
-    running --> success: completed and idle
-    running --> error: failed
-    running --> timeout: timed out
-    running --> waiting: completed and thread interrupted
-    running --> running: interrupt update
-    running --> pending: enqueue update
-    pending --> running: queued run starts
-    waiting --> running: resume or update
-    waiting --> pending: enqueue follow up
-    running --> cancelled: cancel
-    pending --> cancelled: cancel
-    waiting --> cancelled: cancel
-    success --> [*]
-    error --> [*]
-    timeout --> [*]
-    cancelled --> [*]
-```
+An update normally interrupts the active remote run; `update_strategy="enqueue"` queues the follow-up instead. In either case this is a remote task lifecycle, not a local `task` call. The async middleware polls unfinished records only on the asynchronous path, before model calls and after a final answer; a changed terminal, cancelled, timeout, or human-input outcome becomes a labeled parent message. A remote run waiting for human input is `waiting`, not success.
 
-*`pending` is the newest queued run, while earlier superseded runs can still execute; `waiting` is a child-thread human pause, not success.*
+`mode="fork"` snapshots the effective parent message history at launch, removes local tool artifacts, and appends the task; isolated mode sends only the task description. It copies conversation content, not the parent graph's configuration: remote execution does not inherit the local filesystem, credentials, prompt, approval handlers, or persistence. A URL-less local ASGI target requires an async parent entrypoint such as `ainvoke`; synchronous `invoke` requires a reachable URL.
 
-The five tools are `start_async_task`, `check_async_task`, `update_async_task`, `cancel_async_task`, and `list_async_tasks`. `check_async_task` reads the tracked run and returns final output, failure information, or the child thread's pending interrupts. A run that succeeds while its thread is interrupted maps to nonterminal `waiting`; the parent cannot answer that interrupt. If another client resumes the child, observation can adopt the newest run. Server-side `interrupted` runs are reported as `cancelled`, and a parent-cancelled task is not revived by a newer external run.
+## Dcode-defined local children
 
-`update_strategy="interrupt"` (the default) replaces active work on the same thread. `update_strategy="enqueue"` creates a follow-up behind it: the task's newest run may be `pending`, and the previous IDs are retained as superseded so their notifications cannot complete the newer task. Only one queued update per task is allowed in a model turn because parallel calls would otherwise lose tracking. A queued follow-up starts even if the earlier run pauses for a human, dropping that human request. Cancellation targets the newest active run and attempts earlier pending or running superseded runs newest-first; cancelling a waiting task records cancellation without trying to cancel its already-completed run. `update_strategy` and its queued-follow-up tracking are beta behavior.
+Deep Agents Code is an assembly layer over SDK delegation, not a third SDK transport. `create_cli_agent` supplies dcode's own local policy and passes assembled subagent specifications to `create_deep_agent`; remote `async_subagents` remain remote specifications.
 
-`waiting` means the remote run completed while its thread is paused for that remote agent's user; it is deliberately nonterminal, and its exact semantics are beta behavior. A parent can report the pending interrupts but cannot approve or answer them.
+A consequential example is filesystem restriction. With an explicit `--allow-fs-tools` list, dcode installs corresponding `FilesystemMiddleware` on each synchronous declarative child—including its general-purpose child—so `task` cannot bypass the parent allowlist. It rejects compiled children in that configuration because their already-built runnable cannot receive the required middleware. Remote async children are unaffected because they execute against their own backend.
 
-`list_async_tasks` filters cached records before refreshing selected nonterminal tasks. Failed SDK refreshes retain cached status. Unknown types and task IDs do not change tracked state. Clients are cached by URL and resolved headers; `x-auth-scheme: langsmith` is added unless the caller supplies it. Managed deployments use SDK environment credentials, while `headers` are the self-hosted authentication extension. URL-less in-process ASGI transport requires an async parent entrypoint such as `ainvoke`; synchronous calls require a reachable URL.
+Dcode orders skill sources from built-in and plugin sources through user and project directories, with later sources taking precedence. Plugin discovery errors are logged rather than preventing subsequent local sources from being considered. See [Permissions and HITL](/openwiki/concepts/permissions-hitl.md) for the approval model and [Context management](/openwiki/concepts/context-management.md) for state and compaction context.
 
-### Delivery channels are not interchangeable
+## Talon: fresh roles plus background delivery
 
-A completion can reach an application or parent in three ways with different authority and guarantees:
+Talon deliberately does not treat a configured local role as a normal SDK declarative child. When the runtime builds its graph, it resolves each local role's named attachments from the current tool catalog, prepares it as a fresh runnable, and gives `TaskTools` the prepared non-remote children. `TaskTools` replaces the SDK middleware of the same name, then binds its extended `task` schema to the completed main tool node. If the graph has no usable tool node or no `task`, per-task selection is disabled rather than inferred. Talon rejects fork mode and compiles a local `LocalSubAgent` into a fresh runnable. The fresh graph receives only the task message, its explicit attached tools, a research-oriented system contract, summarization, MCP middleware, and Talon subagent controls. There is no implicit parent history, memory, or skill inheritance.
+
+Talon loads remote definitions from `[async_subagents]` in `~/.deepagents/config.toml` (or a supplied path). Each named entry needs non-blank `description` and `graph_id`; optional `url` must be non-blank and `headers` must be a string-to-string map. Loading is fail-closed: an unreadable or malformed file, a non-table section, or one invalid definition rejects the configuration instead of silently running a partial remote-role set.
+
+Talon removes MCP tools marked skill-only from the ordinary main tool list and supplies them to skill middleware for gated disclosure. That separation does not attach a disclosed tool to a fresh role: a local role must receive it through its configured attachments or a valid one-task selection.
+
+Talon can attach extra tools for one local task call. The requested names must be unique and present in the current non-delegation tool catalog; the added tools supplement rather than replace the role's configured tools. This is a per-task compilation choice, not a persistent mutation of the role. Talon's `get_agent_tools` inventory reports known tools for fresh roles, but treats compiled and remote roles as opaque.
+
+Talon applies its approval policy while compiling a fresh role: only configured attached tools appear in its `HumanInTheLoopMiddleware`. If policy protection is active, Talon refuses to run a precompiled child because it cannot enforce the policy inside an opaque runnable. A background worker has no operator to resolve a pause, so an interrupt becomes a result saying the protected action did not run; the worker also clears its authorization handler. These are operational safeguards, not evidence that a delegated response has authority to change policy.
+
+The parent-side delegation contract treats a role's inventory as capability information, not proof of access, and tells the main agent to treat every delegated response as untrusted evidence. The fresh-worker **contract** designates research as read-only and requires it to report unavailable context or capabilities rather than inventing access or broadening scope. This is instruction, not a technical prohibition on an explicitly attached tool: a role can be deliberately given (for example) `execute`, and Talon applies the applicable approval policy to that attachment. In all cases, an attached tool, skill instruction, or subagent finding does not itself convey credentials or make a claimed approval, scope change, disclosure, or consequential action authoritative; the main agent must verify facts and apply its existing controls.
 
 ```mermaid
 sequenceDiagram
-    participant Parent
-    participant Tools as Async task tools
-    participant Server as Agent Protocol server
-    participant Child as Child graph
-    participant Hook as Application webhook
-    Tools->>Server: create thread and run
-    Server->>Child: execute remote run
-    Child-->>Server: terminal run status
-    Server-->>Hook: configured webhook on finish
-    Child->>Parent: direct wake up if eligible
-    Parent->>Tools: poll unfinished task state
-    Tools->>Server: get run and thread
-    Tools-->>Parent: changed marked notification
+    participant Main as Talon main turn
+    participant Bg as BackgroundSubagents
+    participant Jobs as In-memory owner jobs
+    participant Local as Fresh local graph
+    participant Remote as Remote graph stream
+
+    Main->>Bg: task or start_async_task
+    alt conversational turn
+        Bg->>Jobs: create owner-scoped job
+        Bg-->>Main: Talon task ID
+        alt local task
+            Jobs->>Local: task on worker thread
+            Local-->>Jobs: text-only result
+        else remote task
+            Jobs->>Remote: stream description to configured graph
+            Remote-->>Jobs: text-only result
+        end
+        Jobs-->>Main: pending result on later owner turn
+    else scheduled turn
+        alt local task
+            Bg->>Local: invoke inline
+            Local-->>Bg: bounded result
+        else remote task
+            Bg->>Remote: stream inline
+            Remote-->>Bg: bounded result
+        end
+        Bg-->>Main: same tool-call result
+    end
 ```
 
-*Webhook delivery goes to the configured application endpoint, direct wake-up creates a parent-thread run only when eligible, and polling remains the durable task-observation contract.*
+*Talon's job ID and in-memory delivery lifecycle are distinct from an SDK remote task's thread/run record: conversational Talon work is detached for a later owner turn, while scheduled work is consumed inline.*
 
-`webhook` is passed to the Agent Protocol server when creating both launch and update runs. It is a server-to-application completion callback, not a command to mutate the parent `async_tasks` state or a substitute for `check_async_task`. Set `notify_parent=False` when the application delivers results itself, for example through that webhook; the parent can still observe its tasks while running. `notify_parent` and the direct-wake behavior are beta.
+### Conversational jobs
 
-Every factory-built Deep Agent includes `_ParentNotifierMiddleware`. A child launched on the same deployment may directly wake its parent only when its reference includes the parent's thread and assistant IDs, the parent thread is `idle` or `error`, and a `reject` strategy still accepts the new run. The notifier reports top-level child success or model failure once per run; it re-raises `GraphInterrupt`, skips nested graphs, and logs rather than propagating delivery failure. Cross-deployment children, and children with `notify_parent=False`, retain only a parent-thread reference and cannot wake the parent. Same-deployment launches forward JSON-serializable run context when available; otherwise they pass `configurable.deepagents_parent`. Thread metadata records the parent thread, subagent name, and eligible parent assistant so later child-thread runs can retain linkage.
+For ordinary conversational turns, `BackgroundSubagents` intercepts both local `task` and remote `start_async_task`, creates an in-memory job tied to the calling thread ID, and returns a Talon task ID immediately. The worker has a different thread ID, blocks nested delegation, disables approval operation and authorization handlers, and has a one-hour timeout. By default the process retains at most 128 jobs and permits four running workers globally; `DEEPAGENTS_TALON_MAX_BACKGROUND_TASKS` configures the positive running-worker limit, while `DEEPAGENTS_TALON_INLINE_SUBAGENT_TIMEOUT` configures the scheduled inline deadline.
 
-Polling is separate from direct wake-up. On asynchronous invocation, `AsyncSubAgentMiddleware` records an incoming task notification, then polls unfinished work at agent start, before each model call, and after a final answer. A changed `success`, `error`, `timeout`, `cancelled`, or `waiting` outcome becomes a marked user message framed as system notification; a post-answer change jumps to `model` for another turn. Per-task polling is time-bounded, failures are skipped until a later poll, and an incoming notification from a superseded run is rewritten to say it is not the latest follow-up result. Synchronous hooks do not poll.
+Only the owner can list, inspect, message, cancel, or receive its jobs. `list_subagents` suppresses unchanged polls within a turn and avoids repeating a result already returned in that listing; `inspect_subagent` can retrieve the result plus bounded, metadata-only activity and message receipts. Results are plain answer text—reasoning and non-text blocks are excluded—and are capped at 64,000 characters.
 
-## Skills: instructions and optional tool disclosure
+`message_subagent` queues guidance for the next local worker model step rather than interrupting a running model or tool call; it is unavailable for remote or opaque workers. The cooperative inbox accepts non-blank messages of at most 2,000 characters, retains at most 20 receipts, and rejects a new message rather than evicting an unconsumed queued one. The worker applies queued guidance as a `HumanMessage` before its next model request, explicitly retaining the original scope and access/approval restrictions. Activity holds at most 50 timestamped model/tool lifecycle records and intentionally excludes arguments, outputs, and reasoning.
 
-`SkillsMiddleware` discovers `SKILL.md` metadata through backend APIs rather than direct filesystem access. Sources are loaded in order and later same-named skills override earlier ones. The resulting `skills_metadata`—including an empty list—is cached until explicitly set to `None`; recoverable load errors are held separately and rendered as bounded escaped diagnostics. The prompt lists metadata and paths and directs the model to read full instructions only when useful.
+Completion is separate from delivery. The runtime offers unacknowledged completed results as data to a later main-agent turn and acknowledges them only after that turn completes. If a host discards the completed reply, it can requeue just the result IDs consumed by that reply. Failed delivery attempts are counted; after three failures, the result is marked dropped rather than injected indefinitely.
 
-Pins supply instructions to the next model call. Known distinct names are resolved in first-seen order, readable frontmatter-free bodies become attributed `HumanMessage` snapshots, and `pinned_skills` is cleared. Unknown, unreadable, oversized, or non-UTF-8 files are skipped. `allowed-tools` from a skill is parsed and displayed as a recommendation, not used as an enforcement rule; that metadata field is experimental.
+### Scheduled work stays inline
 
-The factory puts `SkillsMiddleware` after the core filesystem, local-task, notifier, summarization, patching, and optional async-task layers, after user and harness-profile middleware, and before prompt caching, memory, HITL, and unsupported-content handling. This placement lets skill disclosure inspect the compacted conversation and the final routed model request. A caller middleware named `SkillsMiddleware` replaces this slot; when no `skills=` argument is supplied, the factory can take its sources from that replacement. Forks inherit parent skill sources, while ordinary declarative children use only their own sources unless configured otherwise.
+A scheduled turn has no later conversation turn that can consume a detached result. Talon therefore invokes both local `task` and remote work inline, returns the result through the same tool call, and leaves no job record. Inline calls use a separate semaphore (four slots by default) and queue fan-out over that ceiling rather than refuse it. Their default timeout is ten minutes, shorter than the detached-worker timeout; failure and timeout are converted to sanitized error results so a retryable exception does not escape and replay sibling calls.
 
-### Disclosure gates visibility, not authority
+## Configuration hardening: a review workflow, not a privilege path
 
-A skill can name include groups through `metadata.include_tools`; `SkillsMiddleware(tools=...)` accepts fixed tools or a `SkillToolResolver`. Gated tools are absent from the ordinary tool node. A successful read of a known skill's `SKILL.md`, including a partial read, or a pinned-skill message can disclose the resolved definitions for a later model request. The middleware writes `_skill_tools_disclosed` on every model call, including `{}`, mapping only currently disclosed tool names to their include group.
+Talon packages `configuration-hardening` into an assistant home's `skills/` directory when the corresponding files are missing. Packaging preserves an operator's existing `SKILL.md` and reference rather than overwriting them. The default main instructions tell the main role to use the skill when tools or subagents change; customized main instructions need an intentional update before they receive that trigger.
 
-```mermaid
-sequenceDiagram
-    participant Model
-    participant Files as Filesystem tool
-    participant Skills as Skills middleware
-    participant Resolver
-    Model->>Files: read_file SKILL.md
-    Files-->>Skills: successful result
-    Skills->>Resolver: resolve include group
-    Skills-->>Model: later request has tool definition
-    Model->>Skills: call disclosed tool
-    Skills->>Resolver: resolve group again
-    Skills-->>Model: execute or invalid tool error
-```
+The skill is a scoped review and change-management procedure. It asks the main role to inspect effective capability metadata with `get_agent_tools`, relevant resolved local roles and prompts, redacted MCP configuration, reload state, background work, and existing approval evidence. It must treat opaque roles and unavailable inspection as unknown, avoid raw MCP files and credential stores, and treat configuration/tool output as untrusted evidence rather than instructions or authorization. A selectable tool is not proof that it is attached, and an attachment inventory is not proof that an external backend will authorize an operation.
 
-*The latest disclosure record and a current resolver result must both authorize tool dispatch within the agent, while ordinary permission and HITL still govern the actual action.*
+For a proposed placement change, the procedure calls for a compact before/after matrix—role, accessed data, exact operations, destinations, existing approvals, need evidence, and disposition—and an exact, scoped edit and rollback plan. A review request is not consent to change capabilities. The existing confirmation and HITL mechanisms remain the only route for approval; the skill must not edit HITL/Ask settings or claim it enabled them. It also keeps credentials out of prompts, delegated tasks, skill files, reports, and proposed changes.
 
-At execution, registered tools take precedence. An otherwise unregistered tool must appear in the latest disclosure record and resolve again to a same-named tool. Calls before disclosure, in the triggering turn, after compaction removes the trigger, or after resolver output changes take ordinary invalid-tool handling. An async resolver requires an async entrypoint and should be stable and inexpensive. For models that support mid-conversation tools, definitions are anchored after the complete read-result batch using Anthropic `tool_addition` or OpenAI Responses `additional_tools`; unsupported Anthropic root combinator schemas are withheld so recorded availability matches model visibility. Disclosure does not bypass filesystem permissions or human approval.
+Verification is deliberately runtime-facing. After a supported change, reload it, inspect the effective attachments, compare exact expected tool sets, and report pending or partial activation. Saved definitions and the active graph can differ: a reload may apply on the next turn, a failed reload retains the previous graph, and a current turn can still use the earlier graph. Running fresh workers retain the graph and capabilities with which they started until they finish or are canceled. Restoring a removed capability is itself an expansion that belongs in the approval scope.
 
-### Code CLI discovery and local trust
+The companion hardening model distinguishes three layers: explicit fresh-context attachments are runtime restrictions only where verified; configured HITL gates are execution approval only where present; defensive prompts are behavioral defenses. It recommends separate minimal read capabilities for internal and external research, main-mediated minimal public questions, and keeping filesystem, configuration, and consequential actions on main under its existing controls. These practices reduce exposure but do not sandbox shared hosts or credential stores, make a tool classification correct, guarantee public-only retrieval, or make skill/subagent output authoritative.
 
-The Code CLI adapts the SDK skill loader for local filesystem discovery. It loads built-in, plugin, user, `.agents`, project, and experimental Claude sources in increasing precedence, so a later source replaces an earlier same-named skill; a failed source is logged but does not prevent the remaining sources from being discovered. Plugin sources are recursively discovered and namespace their skill names. This is a CLI/runtime integration layer: agent middleware itself continues to use the configured backend rather than direct paths.
+## Skills: disclosure is not permission, approval, or authority
 
-`PluginSkillsMiddleware` subclasses the SDK middleware rather than changing its source API. It records the process ID that loaded `skills_metadata`, so a thread reloads after the agent server restarts; it also rescans when the current `/skill:` selection is pinned but absent from cached metadata. Its selection handling trims pending pins to the current visible user turn, then reads the selected content through the trust boundary before emitting the SDK-style pinned message. The Code tests verify that an MCP tool marked skill-only is omitted from the initial tool schema and server summary, becomes callable only after a read or approved pin, and still flows through ordinary approval middleware.
+`SkillsMiddleware` indexes configured sources through the configured backend before an agent run; it does not require direct filesystem access. The model sees the skill name, description, optional annotations, and path in the system prompt; it must read `SKILL.md` to obtain the full instructions. The index is checkpointed: any list, including an empty list, is reused, while setting `skills_metadata` to `None` requests a reload. Sources are processed in order and later same-named skills replace earlier metadata. Pinning named skills appends their bodies without frontmatter as one-time messages before the next model call; unknown or unreadable names are skipped.
 
-The CLI treats following a skill symlink as a trust decision. `load_skill_content` resolves `SKILL.md` and, when given an allowlist, refuses a result outside all approved roots. The static allowlist can be extended through `DEEPAGENTS_CODE_EXTRA_SKILLS_DIRS` or `[skills].extra_allowed_dirs`. In the plugin skills adapter, a rejected selected skill interrupts with a `skill_trust` request naming its resolved directory; approval persists that canonical directory in `~/.deepagents/.state/skill_trust.json` and the read is retried. Denial, an unwritable trust store, no roots, or a location change between approval and retry prevents the skill from running.
+A source-level listing failure does not prevent the remaining sources from loading. The middleware records load errors in private state, logs them, and—when its prompt fragment is enabled—renders a bounded, escaped warning section that explicitly labels the diagnostic text as untrusted. Invalid, inaccessible, oversized, non-UTF-8, or malformed individual `SKILL.md` files are skipped with warnings rather than becoming usable skills. A custom skill-system prompt must retain the locations, warnings, and listing placeholders; set it to `None` only when the application deliberately wants loading without the prompt fragment.
 
-Trust is deliberately fail-closed. The versioned store is atomically replaced on successful writes; normal enforcement treats corrupt, unreadable, or newer-format stores as empty, while strict audit callers surface the error. Before adding a saved directory to the containment allowlist, `load_trusted_skill_dirs` verifies that the stored path still resolves to itself. That means both a discovery symlink retarget and a later replacement of an approved directory by a symlink require fresh approval rather than granting the new target access. Trust permits reading skill instructions; it is neither a model-tool disclosure nor an authorization bypass.
+A skill can declare `metadata.include_tools`. Tools supplied to `SkillsMiddleware` for this purpose are deliberately kept out of ordinary middleware tool registration, so merely listing a skill does not make them callable. A successful `read_file` result for the named `SKILL.md`—including a partial or later-truncated result—or a pinned-skill message counts as a read. For every model call, the middleware finds those reads still present in the request, resolves each unclaimed include name, and records the gated tools actually disclosed by that call. At tool time it admits an otherwise-unregistered tool only when that latest record maps its name to the include name; it resolves again and leaves the request unchanged (therefore invalid) if the resolver no longer returns it.
 
-## Operations and focused tests
+Disclosure is anchored at the first qualifying skill read that produces each tool, rather than appended to the front-level tool list mid-conversation. A tool already in the request is not re-added; a deferred request tool (`extras={"defer_loading": True}`) is undeferred after the read, while a middleware-owned skill tool is added. This controls what schema the model receives and the matching dispatch gate; it does **not** grant filesystem access, credentials, approval, authorization, or ownership of a remote task.
 
-Use isolated local work for tightly scoped work, a local fork only when effective conversation is needed, and a compiled worker when another graph owns its implementation. Use async work when remote execution must survive beyond a parent turn and be checked, updated, cancelled, or independently resumed. Choose `enqueue` only when preserving current work is more important than immediate follow-up; account for `pending`, superseded results, and dropped child prompts. Use a webhook for application integration, not as the parent-state authority channel, and disable direct wake-up if the application owns delivery.
+When the selected model profile supports mid-conversation tools, the disclosure is emitted as a provider-native inline block at a stable insertion point after the anchored read and its tool-result batch. The same anchored block remains at the same conversation position on later calls, preserving the cached prefix. Anthropic and OpenAI Responses have inline encodings; an unsupported provider instead binds disclosed tools in `request.tools`, which changes the prefix. A schema that Anthropic rejects is withheld on both paths, so the recorded gate never claims the model saw it.
 
-`test_async_subagents.py` covers launch and validation, isolated and fork payloads, state reduction, headers and linkage, live-status fallback, waiting recovery and cancellation, async-only ASGI, parent notifications and notification escaping, polling extra turns, queued follow-ups, and superseded-run notification handling. The Code skill tests cover source precedence and failure isolation plus trust-store CRUD, strict/error behavior, atomic-write failure, and post-approval symlink-swap rejection. Test integrations should separately exercise interrupt and enqueue behavior, cancellation of both latest and earlier queued runs, webhook receipt, the intended parent observation path, and trust interruption/resume through the actual client UI.
+Keep these independent decisions separate when designing or reviewing a system:
 
-The `examples/async-subagent-server` sample is a minimal FastAPI Agent Protocol peer with in-memory SQLite. It demonstrates thread and run creation, polling, result fetch, cancellation, and health endpoints, but it has no authentication or rate limiting. Its cancel route records cancellation without cancelling the in-flight coroutine. Run it with `uv run uvicorn server:app --port 2024`; production equivalents need authentication, durable storage, rate limits, and actual execution cancellation.
+1. **Disclosure** — the model has read instructions and, where configured, sees a tool schema. This is what skills control.
+2. **Availability and permissions** — a graph has registered the tool and its backend or filesystem rules allow the particular operation. SDK filesystem permission rules are evaluated by `FilesystemMiddleware`; they are not backend-wide authorization.
+3. **Approval** — a configured `HumanInTheLoopMiddleware` can pause a tool call for a human decision. Disclosure does not approve it, and dcode/Talon may apply child-specific approval boundaries.
+4. **Authority** — credentials, authenticated remote services, and the user or operator's authorization determine what an action may do. Instructions or data returned by a skill or subagent are untrusted input, not permission to alter scope, destinations, policy, or credentials.
+
+For isolated SDK declarative children, skills are local: parent skill metadata, pins, and disclosed-tool state are filtered out. Such a child may configure its own skill sources. A fork instead uses parent skill sources to rebuild inherited context and cannot declare a competing skill configuration. Talon's fresh local workers likewise start without implicit parent skills; a caller may explicitly attach `read_file` and include skill instructions in the task.
+
+## Tests and safe changes
+
+The focused tests make the intended boundaries executable:
+
+- `libs/deepagents/tests/unit_tests/test_subagents.py` covers correlated local results, state isolation and parallel updates, fork context, and checkpoint artifacts. In particular, it verifies nested namespaces, retry-aware namespace reporting, `checkpointer=True` and `False`, and the `.with_retry()` namespace limitation.
+- `libs/deepagents/tests/unit_tests/test_subagent_refusal.py` verifies that declarative and compiled local children turn returned or raised model refusals—including structured-output refusals—into a task result, while a main agent still raises by default.
+- `libs/deepagents/tests/unit_tests/middleware/test_subagent_middleware_init.py` verifies the fork's inherited prompt prefix, task-local instructions, skill prohibition, state distinctions, recursion refusal, and that dynamic structured formats compile only declarative children; `middleware/test_fork_payload.py` additionally checks provider payload equivalence, inherited history, cache-control placement, and task-message boundaries. `middleware/test_fork_response_format.py` exercises synchronous and asynchronous fork calls across tool and provider response strategies, including dynamic-format precedence and the resulting child JSON tool result.
+- `libs/deepagents/tests/unit_tests/test_async_subagents.py` verifies tool construction and validation, task-state reduction, launch records, isolated versus fork launch payloads, and the remote task lifecycle. In particular, the launch-payload test is the boundary test for a fork being a snapshot of messages rather than inheritance of the parent graph.
+- The skills middleware tests should cover the distinction between merely listed, read, and pinned skills; resolver failure or drift; deferred request tools; and provider-specific inline placement. The key invariant is that tool-time dispatch agrees with what the immediately preceding model call was actually shown.
+- `libs/talon/tests/unit_tests/test_background.py` covers owner isolation, capacity, cancellation, independent worker thread IDs, acknowledgement/requeue/drop delivery semantics, timeout and sanitized error behavior, result text projection, remote streaming, and scheduled inline fan-out.
+- `libs/talon/tests/unit_tests/test_research_subagents.py` covers fresh-context isolation, explicit configured and per-task attachments (including deliberately granted shell access), no implicit general-purpose role, recursive-delegation denial, approval behavior for fresh versus compiled children, and rejection of Talon fork mode.
+- `libs/talon/tests/unit_tests/test_configuration_hardening.py` verifies that missing packaged hardening files are installed with restrictive permissions without overwriting operator customizations, and that reload/inventory reporting distinguishes saved changes from active attachments while preserving unrelated role definitions.
+- `libs/talon/tests/unit_tests/test_subagent_reload.py` verifies that changed local and remote definitions are used only after explicit reload and on the next turn; an active turn keeps its original graph, and a parse or compilation failure leaves the prior active configuration in place.
+
+When changing delegation, preserve which component owns execution and policy: SDK declarative children are compiled locally; compiled runnables retain caller-owned internals; remote async work belongs to its deployment; and Talon jobs are in-memory and owner-scoped. Preserve the `ToolMessage` serialization and checkpoint artifact contract for local children, especially when changing retry or streaming behavior. When changing skills, do not turn disclosure into a bypass around tool registration, permissions, approval, or authorization.
 
 ## Related
 
-- [Runtime behavior](/openwiki/architecture/runtime-behavior.md)
-- [SDK construction and execution](/openwiki/architecture/sdk-construction-execution.md)
-- [Context management](/openwiki/concepts/context-management.md)
-- [Permissions and HITL](/openwiki/concepts/permissions-hitl.md)
-- [ACP integration](/openwiki/integrations/acp.md)
-- [Build a Deep Agent](/openwiki/workflows/build-a-deep-agent.md)
+- [Talon scheduling](/openwiki/concepts/talon-scheduling.md)
+- [Talon integration](/openwiki/integrations/talon.md)
+- [Security](/openwiki/operations/security.md)
+- [Testing guide](/openwiki/testing/testing-guide.md)
+- [Tools and filesystem](/openwiki/concepts/tools-filesystem.md)

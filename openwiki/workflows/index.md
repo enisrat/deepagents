@@ -1,5 +1,5 @@
 # Files
 
-- [Build and Customize a Deep Agent](build-a-deep-agent.md) - Assemble and safely customize a Deep Agents graph by selecting inputs, profiles, middleware, subagents, permissions, and focused construction-invariant tests.
-- [Run a dcode Session](run-dcode-session.md) - Follow a dcode session from CLI/TUI dispatch through local server startup, durable workspace binding, streamed turns, resume, persistence, and cancellation-safe cleanup.
-- [Run Evaluations and Harbor Benchmarks](run-evals.md) - Run deterministic package checks, credentialed behavioral evals, Harbor sandbox benchmarks, and unified cross-model campaigns while preserving the meaning of each signal.
+- [Build a Deep Agent](build-a-deep-agent.md) - Assemble a Deep Agents graph from SDK options through backend, profile, skills, middleware, permission, and subagent boundaries, then validate its observable behavior with focused tests.
+- [Run a dcode Session](run-dcode-session.md) - Run dcode through ACP, the interactive TUI, or a bounded headless session, including local-server readiness, durable workspace binding, remote transport invariants, interrupts, cancellation, and cleanup.
+- [Run Evals](run-evals.md) - Run deterministic Harbor tracing checks and credentialed Harbor evaluations, and understand how the Harbor LangSmith plugin replays native-agent ATIF trajectories without double-counting usage or retry attempts.

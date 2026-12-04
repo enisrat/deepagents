@@ -40,7 +40,6 @@ from deepagents_code.client.non_interactive import (
     _ConsoleSpinner,
     _end_headless_session,
     _make_hitl_decision,
-    _make_stdio_encoding_safe,
     _process_ai_message,
     _process_hitl_interrupts,
     _process_message_chunk,
@@ -155,17 +154,6 @@ def test_mixed_id_usage_counts_once_in_headless_stats(console: Console) -> None:
 
     assert state.stats.request_count == 1
     assert state.stats.per_kind["subagent"].request_count == 1
-
-
-@pytest.fixture(autouse=True)
-def skip_mcp_metadata_preload() -> Iterator[None]:
-    """Keep non-MCP non-interactive tests from starting connector discovery."""
-    with patch(
-        "deepagents_code.main._preload_session_mcp_server_info",
-        new_callable=AsyncMock,
-        return_value=[],
-    ):
-        yield
 
 
 class TestMakeHitlDecision:
@@ -376,11 +364,15 @@ class TestSandboxTypeForwarding:
                 return_value=None,
             ),
             patch(
+                "deepagents_code.client.non_interactive.owned_sandbox",
+            ) as mock_owned_sandbox,
+            patch(
                 "deepagents_code.client.launch.server_manager.start_server_and_get_agent",
                 new_callable=AsyncMock,
                 return_value=(mock_agent, mock_server_proc, None),
             ) as mock_start_server,
         ):
+            mock_owned_sandbox.return_value.__aenter__.return_value = "owned-sandbox"
             mock_settings.return_value = None
             mock_settings.has_tavily = False
             runtime_state.model_name = None
@@ -392,6 +384,7 @@ class TestSandboxTypeForwarding:
             )
 
         _, kwargs = mock_start_server.call_args
+        assert kwargs["sandbox_id"] == "owned-sandbox"
         assert kwargs["sandbox_type"] == "modal"
         assert kwargs["profile_overrides"] == {"max_input_tokens": 32_000}
         assert kwargs["enable_interpreter"] is None
@@ -467,11 +460,15 @@ class TestSandboxTypeForwarding:
                 return_value=None,
             ),
             patch(
+                "deepagents_code.client.non_interactive.owned_sandbox",
+            ) as mock_owned_sandbox,
+            patch(
                 "deepagents_code.client.launch.server_manager.start_server_and_get_agent",
                 new_callable=AsyncMock,
                 return_value=(mock_agent, mock_server_proc, None),
             ) as mock_start_server,
         ):
+            mock_owned_sandbox.return_value.__aenter__.return_value = "owned-sandbox"
             mock_settings.return_value = None
             mock_settings.has_tavily = False
             runtime_state.model_name = None
@@ -483,6 +480,7 @@ class TestSandboxTypeForwarding:
             )
 
         _, kwargs = mock_start_server.call_args
+        assert kwargs["sandbox_id"] == "owned-sandbox"
         assert kwargs["sandbox_snapshot_name"] == "my-snap"
 
 
@@ -1460,9 +1458,25 @@ class TestMaxTurns:
             {"role": "system", "content": "Replacement context"}
         ]
 
+    @pytest.mark.parametrize(
+        "summary_chunk",
+        [
+            (
+                (),
+                "messages",
+                (
+                    AIMessage(id="summary", content="summary"),
+                    {"lc_source": "summarization"},
+                ),
+            ),
+            ((), "custom", {"type": "summarization_started"}),
+        ],
+        ids=["streamed-summary", "nostream-start-event"],
+    )
     async def test_compact_session_start_uses_active_model_before_continuation(
         self,
         lifecycle_runtime: MagicMock,
+        summary_chunk: tuple[object, ...],
     ) -> None:
         runtime = lifecycle_runtime
         runtime.configured_events.return_value = frozenset(
@@ -1475,14 +1489,7 @@ class TestMaxTurns:
             ]
         )
         chunks = [
-            (
-                (),
-                "messages",
-                (
-                    AIMessage(id="summary", content="summary"),
-                    {"lc_source": "summarization"},
-                ),
-            ),
+            summary_chunk,
             (
                 (),
                 "messages",
@@ -2147,77 +2154,6 @@ async def _async_iter(items: Sequence[object]) -> AsyncIterator[object]:  # noqa
     """Create an async iterator from a list for testing."""
     for item in items:
         yield item
-
-
-class TestMakeStdioEncodingSafe:
-    """Tests for `_make_stdio_encoding_safe`."""
-
-    def test_cp1252_stream_survives_unicode_glyphs(self):
-        """Unencodable glyphs degrade to "?" instead of raising."""
-        buffer = io.BytesIO()
-        stream = io.TextIOWrapper(buffer, encoding="cp1252")
-        with patch.object(sys, "stdout", stream), patch.object(sys, "stderr", stream):
-            _make_stdio_encoding_safe()
-            sys.stdout.write("✓ Server ready")
-            sys.stdout.flush()
-
-        assert buffer.getvalue() == b"? Server ready"
-
-    def test_stream_encoding_is_preserved(self):
-        """Only the error handler changes; the encoding stays untouched."""
-        buffer = io.BytesIO()
-        stream = io.TextIOWrapper(buffer, encoding="cp1252")
-        with patch.object(sys, "stdout", stream), patch.object(sys, "stderr", stream):
-            _make_stdio_encoding_safe()
-
-        assert stream.encoding == "cp1252"
-        assert stream.errors == "replace"
-
-    def test_non_reconfigurable_stream_is_left_alone(self):
-        """Streams without `reconfigure` (e.g. StringIO) do not raise."""
-        stream = io.StringIO()
-        with patch.object(sys, "stdout", stream), patch.object(sys, "stderr", stream):
-            _make_stdio_encoding_safe()
-
-        assert not stream.closed
-
-    def test_streams_handled_independently(self):
-        """A non-reconfigurable stdout must not stop stderr from being hardened.
-
-        In quiet mode `run_non_interactive` routes glyph-emitting output to
-        stderr, so a per-stream `continue` (not `break`/`return`) is
-        load-bearing: skipping stdout must still leave stderr reconfigured.
-        """
-        stdout = io.StringIO()  # no `reconfigure` -> skipped
-        stderr = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
-        with patch.object(sys, "stdout", stdout), patch.object(sys, "stderr", stderr):
-            _make_stdio_encoding_safe()
-
-        assert stderr.errors == "replace"
-        assert not stdout.closed
-
-    def test_closed_stream_is_swallowed(self):
-        """A closed stream raises `ValueError` on reconfigure; swallowed, no crash."""
-        stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
-        stream.close()
-        with (
-            patch.object(sys, "stdout", stream),
-            patch.object(sys, "stderr", io.StringIO()),
-        ):
-            _make_stdio_encoding_safe()  # must not raise
-
-        assert stream.closed
-
-    def test_duck_typed_reconfigure_typeerror_is_swallowed(self):
-        """A `reconfigure` with an incompatible signature must not crash the run."""
-        # This `reconfigure` takes no args, so calling it with `errors=` raises
-        # `TypeError` — the failure mode a non-stdlib stream wrapper (e.g. a
-        # capture/tee library) could exhibit. The guard must not propagate it.
-        stream = SimpleNamespace(reconfigure=lambda: None)
-        with patch.object(sys, "stdout", stream), patch.object(sys, "stderr", stream):
-            _make_stdio_encoding_safe()  # must not raise
-
-        assert hasattr(stream, "reconfigure")
 
 
 # ---------------------------------------------------------------------------
@@ -2970,9 +2906,6 @@ class TestDrainWiring:
         mock_server_proc = MagicMock()
 
         with (
-            patch(
-                "deepagents_code.client.non_interactive._make_stdio_encoding_safe",
-            ),
             patch(
                 "deepagents_code.client.non_interactive.generate_thread_id",
                 return_value="test-thread",
@@ -4476,11 +4409,66 @@ async def test_headless_uses_server_metadata_before_inference(
     server.stop.assert_called_once()
 
 
+async def test_headless_reports_mcp_tools_from_the_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Headless output reads the server's MCP result instead of rediscovering."""
+    from io import StringIO
+
+    from rich.console import Console as RichConsole
+
+    from deepagents_code.launch_status import LaunchStatus, LaunchStatusSnapshot
+    from deepagents_code.mcp_tools import MCPServerInfo, MCPToolInfo
+
+    status = LaunchStatus()
+    status.mcp_finished(
+        [
+            MCPServerInfo(
+                name="docs",
+                transport="http",
+                tools=(MCPToolInfo("search", ""), MCPToolInfo("fetch", "")),
+            )
+        ]
+    )
+    agent = _headless_agent()
+    agent.aget_launch_status = AsyncMock(
+        return_value=LaunchStatusSnapshot.from_payload(status.snapshot())
+    )
+    monkeypatch.setattr(
+        "deepagents_code.client.launch.server_manager.start_server_and_get_agent",
+        AsyncMock(return_value=(agent, MagicMock(), None)),
+    )
+    monkeypatch.setattr(
+        "deepagents_code.client.non_interactive._resolve_shell_allow_list", lambda: None
+    )
+    monkeypatch.setattr(
+        "deepagents_code.client.non_interactive.generate_thread_id", lambda: "thread"
+    )
+    monkeypatch.setattr(
+        "deepagents_code.client.non_interactive._run_agent_loop", AsyncMock()
+    )
+    output = StringIO()
+    monkeypatch.setattr(
+        "deepagents_code.client.non_interactive.Console",
+        lambda **_kwargs: RichConsole(file=output, width=200),
+    )
+
+    code = await run_non_interactive(message="test", no_mcp=False)
+
+    assert code == 0
+    agent.aget_launch_status.assert_awaited_once()
+    assert "Loaded 2 MCP tools" in output.getvalue()
+
+
 class TestHeadlessResume:
     """`run_non_interactive(resume=...)` continues an existing thread or exits 1."""
 
     @pytest.fixture
     def start_server(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        monkeypatch.setattr(
+            "deepagents_code.client.headless_resume.resume_launch_model",
+            AsyncMock(return_value="openai:thread-model"),
+        )
         agent = _headless_agent()
         agent.aensure_thread = AsyncMock()
         agent.aget_state = AsyncMock(return_value=SimpleNamespace(values={}))

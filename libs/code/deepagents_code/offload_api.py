@@ -23,6 +23,7 @@ from starlette.routing import Route
 
 from deepagents_code._async import _join_task_deferring_cancellation
 from deepagents_code._cli_context import CLIContextSchema
+from deepagents_code._run_queue_wakeup import install_run_queue_wakeup
 from deepagents_code.btw_api import btw, btw_cost, thread_usage
 from deepagents_code.cost_tracking import prepare_operation_cost
 from deepagents_code.hooks.interrupt import build_hook_interrupt_payload
@@ -30,7 +31,9 @@ from deepagents_code.hooks.server_middleware import (
     HookTransportInterruptError,
     operation_hook_responses,
 )
+from deepagents_code.launch_status import RuntimeBuildError
 from deepagents_code.model_api import (
+    launch_mcp_status,
     model_catalog,
     model_metadata,
     startup_model_metadata,
@@ -66,6 +69,7 @@ if TYPE_CHECKING:
         OffloadResponse,
         _OffloadState,
     )
+    from deepagents_code.server_graph import ServerRuntime
     from deepagents_code.workspace import WorkspaceBinding
 
 logger = logging.getLogger(__name__)
@@ -170,7 +174,7 @@ async def _flush_traces() -> None:
         )
 
 
-def _log_prebuild_failure(task: asyncio.Task[object]) -> None:
+def _log_prebuild_failure(task: asyncio.Task[ServerRuntime]) -> None:
     """Retrieve a failed runtime prebuild so asyncio does not report it.
 
     The first request retries the build, so it surfaces the error to the
@@ -188,7 +192,7 @@ def _log_prebuild_failure(task: asyncio.Task[object]) -> None:
         )
 
 
-def _start_runtime_prebuild() -> asyncio.Task[object]:
+def _start_runtime_prebuild() -> asyncio.Task[ServerRuntime]:
     """Start building the default runtime while the client polls for health.
 
     The client asks for the graph only after `/ok` answers. Building here
@@ -198,18 +202,19 @@ def _start_runtime_prebuild() -> asyncio.Task[object]:
     Returns:
         The background build task.
     """
-    from deepagents_code.server_graph import get_server_runtime
+    from deepagents_code.server_graph import ensure_launch_build
 
-    task: asyncio.Task[object] = asyncio.create_task(
-        get_server_runtime(), name="dcode-runtime-prebuild"
-    )
+    task = ensure_launch_build()
     task.add_done_callback(_log_prebuild_failure)
     return task
 
 
 @asynccontextmanager
 async def _lifespan(_app: Starlette) -> AsyncIterator[None]:
-    """Prebuild the runtime, then flush buffered traces once serving stops.
+    """Prepare the server, then flush buffered traces once serving stops.
+
+    Startup patches the run queue to start new runs without the poll delay
+    (see `_run_queue_wakeup`) and prebuilds the runtime.
 
     `Client` registers an `atexit` handler that only closes its session, never
     flushes, so without this hook anything still queued when dcode signals the
@@ -222,6 +227,7 @@ async def _lifespan(_app: Starlette) -> AsyncIterator[None]:
     Yields:
         Control for the lifetime of the application.
     """
+    install_run_queue_wakeup()
     prebuild = _start_runtime_prebuild()
     try:
         yield
@@ -380,7 +386,7 @@ async def workspace(request: Request) -> JSONResponse:
         runtime = await get_server_runtime(binding)
     except WorkspaceConflictError as exc:
         return _workspace_conflict_response(exc)
-    except SystemExit:
+    except SystemExit, RuntimeBuildError:
         logger.exception("Workspace runtime build failed for thread %s", thread_id)
         detail = _runtime_unavailable_detail("this workspace cannot be used")
         return JSONResponse({"detail": detail}, status_code=503)
@@ -679,6 +685,34 @@ def _validate_context(context: dict[str, Any]) -> None:
     ):
         msg = "context.hooks_server_events must be a list of strings or null."
         raise TypeError(msg)
+
+
+_OFFLOAD_TRIGGERS = frozenset({"manual", "idle"})
+"""Values a client may send as `context.offload_trigger`."""
+
+
+def _offload_trigger(context: Mapping[str, object], *, handoff: bool) -> str:
+    """Label why this offload ran, for the summarizer's trace metadata.
+
+    Lets traces separate idle compaction from a user's `/offload` so the
+    feature's cost effect can be measured. Telemetry only: an absent or
+    unrecognized value is recorded as `manual` rather than rejected.
+
+    Args:
+        context: The request's runtime context.
+        handoff: Whether this is a handoff summary for a new thread.
+
+    Returns:
+        `handoff`, `idle`, or `manual`.
+    """
+    if handoff:
+        return "handoff"
+    trigger = context.get("offload_trigger")
+    return (
+        trigger
+        if isinstance(trigger, str) and trigger in _OFFLOAD_TRIGGERS
+        else "manual"
+    )
 
 
 def _checkpoint_id(state: Mapping[str, object]) -> str:
@@ -1164,7 +1198,7 @@ async def _execute_offload(
             server = await get_server_runtime(binding)
         except WorkspaceConflictError as exc:
             raise _OffloadConflictError(str(exc)) from exc
-        except SystemExit as exc:
+        except (SystemExit, RuntimeBuildError) as exc:
             msg = _runtime_unavailable_detail("/offload is unavailable")
             raise _OffloadUnavailableError(msg) from exc
         runtime = Runtime[CLIContextSchema](
@@ -1181,7 +1215,10 @@ async def _execute_offload(
                     "checkpoint_id": checkpoint_id,
                     "checkpoint_ns": namespace,
                     "run_id": operation_id,
-                }
+                },
+                "metadata": {
+                    "dcode_offload_trigger": _offload_trigger(context, handoff=handoff)
+                },
             },
         )
         token = var_child_runnable_config.set(config)
@@ -1421,43 +1458,79 @@ async def cancel_offload(request: Request) -> JSONResponse:
     return JSONResponse({"status": _operation_outcomes.get(key, "finished")})
 
 
+# `include_in_schema=False` keeps these private dcode routes out of the server's
+# OpenAPI spec. Starlette parses each handler docstring as YAML for that spec;
+# Google-style docstrings fail to parse and log one traceback per route at
+# every server start.
 app = Starlette(
     lifespan=_lifespan,
     routes=[
-        Route("/dcode/model", startup_model_metadata, methods=["GET"]),
+        Route(
+            "/dcode/model",
+            startup_model_metadata,
+            methods=["GET"],
+            include_in_schema=False,
+        ),
+        Route(
+            "/dcode/mcp/status",
+            launch_mcp_status,
+            methods=["GET"],
+            include_in_schema=False,
+        ),
         Route(
             "/dcode/threads/{thread_id:str}/models",
             model_catalog,
             methods=["POST"],
+            include_in_schema=False,
         ),
         Route(
             "/dcode/threads/{thread_id:str}/model",
             model_metadata,
             methods=["POST"],
+            include_in_schema=False,
         ),
-        Route("/dcode/threads/{thread_id:str}/btw", btw, methods=["POST"]),
-        Route("/dcode/threads/{thread_id:str}/cost", btw_cost, methods=["GET"]),
-        Route("/dcode/threads/{thread_id:str}/usage", thread_usage, methods=["GET"]),
+        Route(
+            "/dcode/threads/{thread_id:str}/btw",
+            btw,
+            methods=["POST"],
+            include_in_schema=False,
+        ),
+        Route(
+            "/dcode/threads/{thread_id:str}/cost",
+            btw_cost,
+            methods=["GET"],
+            include_in_schema=False,
+        ),
+        Route(
+            "/dcode/threads/{thread_id:str}/usage",
+            thread_usage,
+            methods=["GET"],
+            include_in_schema=False,
+        ),
         Route(
             "/dcode/threads/{thread_id:str}/workspace",
             workspace,
             methods=["POST"],
+            include_in_schema=False,
         ),
         Route(
             "/dcode/threads/{thread_id:str}/offload",
             offload,
             methods=["POST"],
+            include_in_schema=False,
         ),
         Route(
             "/dcode/threads/{thread_id:str}/handoff",
             _handoff,
             methods=["POST"],
+            include_in_schema=False,
         ),
         Route(
             "/dcode/threads/{thread_id:str}/offload/{operation_id:str}/cancel",
             cancel_offload,
             methods=["POST"],
+            include_in_schema=False,
         ),
-        Route("/extensions", _extensions, methods=["GET"]),
+        Route("/extensions", _extensions, methods=["GET"], include_in_schema=False),
     ],
 )

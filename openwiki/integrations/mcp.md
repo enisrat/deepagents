@@ -1,215 +1,121 @@
 ---
 type: integration
-title: MCP Integration
-description: How dcode discovers, validates, loads, and cleans up Model Context Protocol servers, with explicit-config startup errors, isolated server failures, tool adaptation, and OAuth lifecycle. It also contrasts Talon's separate operator-selected MCP model.
-tags: [mcp, dcode, talon, oauth, configuration, trust, security, tools]
+title: Model Context Protocol Integration
+description: Configure and operate Talon Model Context Protocol servers, including reload behavior, managed configuration updates, OAuth authorization, and safe credential persistence.
+tags: [mcp, talon, oauth, configuration, security]
 sources:
-  - id: openwiki-source-05106e66a949150d557266a2
-    resource: repo://libs/code/deepagents_code/agent.py
-  - id: openwiki-source-cf199a6eaab544ebe004462c
-    resource: repo://libs/code/deepagents_code/client/commands/mcp.py
-  - id: openwiki-source-b9ef532d79a0667acf40e58b
-    resource: repo://libs/code/deepagents_code/client/launch/server_manager.py
-  - id: openwiki-source-2fb89d2b59c886d0cb3ee3ea
-    resource: repo://libs/code/deepagents_code/config_manifest.py
-  - id: openwiki-source-a97cce048cd7efd394ae7dca
-    resource: repo://libs/code/deepagents_code/mcp_auth.py
-  - id: openwiki-source-216ca680d81dc35eb4d3e76e
-    resource: repo://libs/code/deepagents_code/mcp_config.py
-  - id: openwiki-source-20b5bbd05beabea1df7e2b53
-    resource: repo://libs/code/deepagents_code/mcp_disabled.py
-  - id: openwiki-source-71cf5dd9cb185a031e8f6442
-    resource: repo://libs/code/deepagents_code/mcp_login_service.py
-  - id: openwiki-source-e59c3d25feac176713c41be3
-    resource: repo://libs/code/deepagents_code/mcp_middleware.py
-  - id: openwiki-source-beed8c79cb357e3d2be2cf07
-    resource: repo://libs/code/deepagents_code/mcp_oauth_ui.py
-  - id: openwiki-source-194d9c737d0182fc36d95ad7
-    resource: repo://libs/code/deepagents_code/mcp_providers/_registry.py
-  - id: openwiki-source-aff61f232b14ca8357b65d1d
-    resource: repo://libs/code/deepagents_code/mcp_providers/base.py
-  - id: openwiki-source-6965904fdd8bf5439f5f9ea7
-    resource: repo://libs/code/deepagents_code/mcp_proxy.py
-  - id: openwiki-source-f6d553e7afdf54acac36e7d3
-    resource: repo://libs/code/deepagents_code/mcp_tools.py
-  - id: openwiki-source-4a7b6def251b42596a410ebc
-    resource: repo://libs/code/deepagents_code/model_config.py
-  - id: openwiki-source-a9eb680bb6bdae179f52a3ac
-    resource: repo://libs/code/deepagents_code/server_graph.py
-  - id: openwiki-source-3300d75e0c132882e2e3b4ce
-    resource: repo://libs/code/deepagents_code/tool_catalog.py
-  - id: openwiki-source-c899e0edba5a620390e98cb1
-    resource: repo://libs/code/deepagents_code/tui/widgets/mcp_login.py
-  - id: openwiki-source-aad6a47bab3ae4304630d3c9
-    resource: repo://libs/code/deepagents_code/tui/widgets/mcp_viewer.py
-  - id: openwiki-source-cbc51c5482225638bedb76c9
-    resource: repo://libs/code/tests/unit_tests/test_agent_mcp_timeout.py
-  - id: openwiki-source-26017a12b2a7ce9851b888a4
-    resource: repo://libs/code/tests/unit_tests/test_mcp_auth.py
-  - id: openwiki-source-6fafd399a848bd81dad433e6
-    resource: repo://libs/code/tests/unit_tests/test_mcp_config.py
-  - id: openwiki-source-07907fdeb54ce7ca01b238f2
-    resource: repo://libs/code/tests/unit_tests/test_mcp_middleware.py
-  - id: openwiki-source-1ce25590f75ba42bdd04fce2
-    resource: repo://libs/code/tests/unit_tests/test_mcp_tools.py
+  - id: openwiki-source-6a038e6e1a11f450bcafce54
+    resource: repo://libs/talon/deepagents_talon/__main__.py
   - id: openwiki-source-31e40ff79779f51cafd03f01
     resource: repo://libs/talon/deepagents_talon/mcp_auth.py
   - id: openwiki-source-111101dcd1462ff54277b1fc
     resource: repo://libs/talon/deepagents_talon/mcp_config.py
+  - id: openwiki-source-d98b6d615a63b95a7c893810
+    resource: repo://libs/talon/deepagents_talon/mcp_middleware.py
+  - id: openwiki-source-983a454564593f4639e342ed
+    resource: repo://libs/talon/deepagents_talon/mcp_oauth.py
   - id: openwiki-source-82cac27adeecff8a900a40fa
     resource: repo://libs/talon/deepagents_talon/mcp.py
+  - id: openwiki-source-665a21e2fbd09a89d3f13ac0
+    resource: repo://libs/talon/deepagents_talon/runtime.py
 verified:
   - by: openwiki/0.4.2
-    at: 2026-10-24T08:05:08.866Z
-generated: { by: "openwiki/0.4.2", at: "2026-10-24T08:05:08.866Z" }
+    at: 2026-12-03T08:05:09.116Z
+generated: { by: "openwiki/0.4.2", at: "2026-12-03T08:05:09.116Z" }
 ---
 
-# MCP Integration
+# Model Context Protocol Integration
 
-MCP configuration is executable integration input: a stdio entry starts a local command, while a remote entry may interpolate values into a URL or headers. dcode therefore separates configuration discovery and project trust, disabled-server policy, connection lifecycle, OAuth login, and tool-call failure handling. An explicit configuration is operator-selected; it does not make a repository configuration self-authorizing.
+Talon loads MCP servers as part of its agent tool surface. An MCP definition can launch a local process, connect to a remote endpoint, and convey credentials, so treat its configuration and any admitted server as operator-controlled, security-sensitive input. MCP configuration management and approval prompts mediate normal agent changes; they are not process containment. See [Talon Runtime Integration](/openwiki/integrations/talon.md), [Permissions and Human-in-the-Loop Controls](/openwiki/concepts/permissions-hitl.md), and [Security operations](/openwiki/operations/security.md).
 
-## Discovery, precedence, and trust
+## Configuration, loading, and server state
 
-`resolve_and_load_mcp_tools()` is the runtime entry point. Unless `no_mcp` is set, it searches the selected profile's user `.mcp.json`, then `<project-root>/.deepagents/.mcp.json`, then `<project-root>/.mcp.json`, in ascending precedence. Definitions merge by server name, so later layers win. Plugin layers and an explicit configuration can add later layers, with the explicit configuration highest.
+Talon selects exactly one JSON document: `DEEPAGENTS_TALON_MCP_CONFIG` from Talon's configuration environment takes precedence over the process environment, otherwise the path is `~/.deepagents/.mcp.json`. A missing or non-file path produces an empty MCP surface. The document must have an `mcpServers` object; server names may contain only letters, digits, `_`, and `-`.
 
-The winning definition retains its origin for trust evaluation. Project trust is evaluated *after* precedence: whole-project trust or a matching, definition-bound persisted approval can enable a project server, but an explicit denial wins. Remote fixed-URL approvals can use the Git common directory and cover linked worktrees; local commands and environment-dependent remote definitions remain exact-worktree scoped. An unreadable trust policy disables whole-project trust.
+An enabled server resolves `${NAME}` and `${NAME:-default}` using the Talon environment first and then the process environment. Resolution covers command, URL, arguments, environment, headers, and an OAuth client secret. A missing required variable or malformed reference rejects configuration before connecting. Disabled entries are copied without environment resolution, connection, or authentication, so `enabled: false` is a safe way to unload a server whose credentials are currently unavailable.
 
-```mermaid
-flowchart TD
-    Start["MCP requested"] --> Explicit{"Explicit CLI config"}
-    Explicit -->|"yes"| Validate["Validate path and config in parent process"]
-    Validate -->|"invalid or missing"| Fatal["Fatal startup error with path and reason"]
-    Validate -->|"valid"| Merge["Merge by server name"]
-    Explicit -->|"no"| Discover["Discover user and project configs"]
-    Discover --> Lenient["Record unreadable or invalid discovered config as status"]
-    Lenient --> Merge
-    Plugin["Plugin configs"] --> Merge
-    Merge --> Trust{"Winning project server trusted"}
-    Trust -->|"no"| Skip["Do not activate"]
-    Trust -->|"yes or user"| Disabled{"Disabled by policy"}
-    Disabled -->|"yes"| Status["Disabled status"]
-    Disabled -->|"no"| Activate["Resolve and connect per server"]
-```
-This flow distinguishes an operator-selected explicit file, which is validated before the server subprocess starts and fails startup on error, from discovered user/project files, whose read and parse failures become visible error entries while usable servers continue. Precedence still selects the winning definition before project trust and disabled-server policy decide activation.
+Talon supports `stdio`, SSE, and streamable HTTP; `http`, `streamable_http`, and `streamable-http` select the latter. Stdio needs a command and string arguments, uses non-persistent processes, and rejects execution-affecting environment variables such as `LD_PRELOAD`, `PYTHONPATH`, and `BASH_ENV`. Remote entries need a URL and string headers. OAuth and a static `Authorization` header cannot be combined. Discovery/listing has a 30-second budget, and each server's configuration, connection, protocol, or timeout failure is recorded independently so usable siblings remain available.
 
-The separate `[mcp].disabled_servers` store persists names in user configuration. A name disables every same-named winning definition and is filtered before connection, though metadata keeps it visible in the UI. User and managed denies are combined; an unreadable managed deny policy disables all servers rather than allowing an uncertain configuration.
+`MCPServerInfo` maintains a strict state contract: `ok` has no error; every non-`ok` state has an error and no tools; and `pending_reconnect` is valid only for `disabled`. The status vocabulary is `ok`, `unauthenticated`, `awaiting_reconnect`, `error`, and `disabled`. OAuth failures that require login become `unauthenticated`; other isolated failures become `error`.
 
-For the client/server launch path, `_preflight_validate_mcp_config()` calls `load_mcp_config()` before environment serialization, workspace scaffolding, or `langgraph dev` startup. It preserves `MCPConfigError`, maps a missing file and JSON/shape `ValueError` or `TypeError` to a path-bearing `MCPConfigError`, and deliberately does not relabel an unrelated `RuntimeError` as configuration input. `no_mcp` or no explicit path bypasses this preflight. The child graph repeats the normal explicit load; preflight improves the error reported to the operator rather than changing configuration authority.
+Loaded tools are named `<server>_<tool>`, marked as Talon MCP tools, sorted, and represented in server metadata. A server may set exactly one nonempty `allowedTools` or `disabledTools` list; case-sensitive glob patterns match both the prefixed and original tool name. `skillOnly` keeps an MCP tool available to skills while excluding it from ordinary MCP tool search.
 
-## Activation, connection, and status
+## Provider and runtime lifecycle
 
-`resolve_mcp_server_env` deep-copies one server definition and expands only braced `${VAR}` and `${VAR:-default}` references in `command`, `url`, `args`, `env`, `headers`, and `oauth`. The `:-` default is used for both unset and empty variables. Resolution occurs per server at activation: malformed references, unset required values, and invalid supported-field types fail that server rather than invalidating siblings. Slack app credentials in `oauth` are additionally restricted to `auth: oauth` Slack endpoints and to a `client_id` with an optional safe `client_secret`.
+`MCPToolProvider` is constructed during Talon startup, loads tools, and appends management capabilities: `get_mcp_server_status`, `authenticate_mcp_server` when an OAuth server exists, `reload_mcp_configuration`, `get_mcp_configuration`, and `update_mcp_server`. It rejects collisions between those names and a loaded MCP tool. The CLI also provides `deepagents-talon mcp config` to show the selected path and `deepagents-talon mcp login <server>` for terminal OAuth login; `--mcp-config` overrides the path for that login command.
 
-After validation, dcode performs stdio or remote preflight, builds a FastMCP transport, connects, and lists tools. Setup, connection, schema adaptation, and tool construction are isolated and concurrency-bounded per server. Failure details are redacted when the raw configuration contained interpolation, preventing resolved secret values from being surfaced.
-
-Connected backends are mounted behind a FastMCP router. dcode routes the adapter through a hexadecimal server namespace, then exports a provider-safe `<server>_<tool>` name: unsafe characters are normalized and overlong or altered names receive a deterministic hash within the 64-character limit. It resolves collisions deterministically independent of configuration order and records the original server and tool identity in metadata, so schema lookup and later filtering do not depend on the exported name.
-
-A server can specify exactly one non-empty list of `allowedTools` or `disabledTools`. Entries are literal names or `fnmatch` globs and match the original bare name as well as the prefixed/exported form; unmatched entries warn but do not fail startup, allowing a server version to change its tool list. Filtering happens after adaptation and before the server's `MCPToolInfo` metadata is published.
-
-`MCPSessionManager` owns retained router/backend loads: a reload does not close an older adopted load, so in-flight calls survive; cleanup closes the router and backend stack for every retained load with a five-second per-resource bound and continues after ordinary failures. A stateless load uses its initial sessions only for discovery, cleans them up, and replaces each adapted tool coroutine with a wrapper that loads the owning server afresh for each invocation and cleans that temporary manager in `finally`. In server-graph construction, discovery is requested as stateless but passes the shared manager; that external ownership takes precedence, so the connected load is retained by the server-owned manager rather than being torn down or converted to a per-call wrapper.
+A reload request increments the provider revision. Refreshes are serialized: a cancellation leaves the revision unapplied and therefore retryable, whereas another load failure records the revision as applied to avoid retrying the same invalid change indefinitely. The runtime serializes replacement too: it builds a replacement graph before swapping its tool and graph references. Consequently, a failed reload leaves the prior graph usable. Saved changes and successful authorization apply on a later turn; running turns and tasks retain their original graph snapshot. `get_agent_tools` reports inactive saved changes or a failed MCP reload.
 
 ```mermaid
 sequenceDiagram
-    participant Loader as MCP loader
-    participant Manager as Session manager
-    participant Router as Router client
-    participant Backend as Server backends
-    Loader->>Backend: preflight connect and list tools
-    Loader->>Manager: adopt router and backend stack
-    Manager->>Router: retain current load
-    Loader->>Manager: adopt reload without closing prior load
-    Manager->>Router: close every retained router with five second bound
-    Manager->>Backend: close every retained backend stack with five second bound
+    participant Operator
+    participant Provider as MCP tool provider
+    participant Runtime as Talon runtime
+    participant Graph as Agent graph
+
+    Operator->>Provider: update or request reload
+    Provider->>Provider: increment refresh revision
+    Runtime->>Provider: refresh before next turn
+    Provider->>Provider: load selected configuration
+    Provider-->>Runtime: replacement tools or error
+    Runtime->>Graph: build replacement graph
+    Runtime->>Runtime: atomically replace tools and graph
+    Note over Runtime,Graph: Existing turns keep their original graph
 ```
-This lifecycle shows why a reload preserves older resources for in-flight tools and why shutdown is bounded and best-effort across all adopted loads.
 
-`MCPServerInfo` is the loader-to-UI contract. Only `ok` can carry tools and no error. Other states represent unauthenticated, `awaiting_reconnect`, error, or disabled servers; `pending_reconnect` is valid only on a disabled entry. The tool catalog and `/mcp` viewer consume this metadata to surface unavailable servers and OAuth or reconnect actions.
+*Reload constructs the next graph before activation, so an invalid replacement does not discard the active MCP tool snapshot.*
 
-## Tool-call boundary: arguments, timeout, cancellation, and retry
+Talon's MCP middleware preserves marked MCP schemas when a compatible OpenAI model uses tool search or the Responses API. On an MCP tool call it omits an empty value only for an optional string-like parameter, binds the tool-call ID as the authorization invocation, and converts an MCP protocol error into an error `ToolMessage` without exposing the error's data payload. Other exceptions propagate normally.
 
-Tool adaptation applies `normalize_mcp_arguments` directly to the adapted coroutine, and agent middleware applies it again at the generic tool-call boundary. For an optional string-like, ambiguous, or undeclared parameter, an empty string is removed so the MCP server sees omission. Required fields, `None`, and explicitly non-string typed fields remain unchanged.
+## Managed configuration updates and approval
 
-Every marked MCP tool call receives `MCPToolMiddleware`; non-MCP tools pass through. The middleware obtains `mcp.tool_timeout` through the normal configuration resolver. The default is 120 seconds; accepted finite float values are bounded to 1–900 seconds, and invalid values fall through to a lower-precedence source or the default. The option is available as `[mcp].tool_timeout` and `DEEPAGENTS_CODE_MCP_TOOL_TIMEOUT`.
+`MCPConfigStore` gives the model a narrow interface rather than raw file access. `get_mcp_configuration` returns managed server fields with strings redacted except transport/auth enums and exact `${ENV_VAR}` references, plus a process-local HMAC revision. `update_mcp_server` adds, replaces, or removes one complete server definition only when its expected revision matches. It locks the path, opens only a regular non-symlink file, and atomically publishes a private replacement; stale or busy updates return a conflict. Unknown stored fields are hidden from the model but preserved across managed updates.
 
-A timeout returns a failed `ToolMessage` naming the server, tool, and deadline. It warns that the operation may still be running at the server and that retrying may duplicate work—timeout is not proof that the remote side did nothing. `asyncio.CancelledError` is not converted to a tool error and propagates. Existing `ToolException` content is preserved. A nested `MCPReauthRequiredError` is converted to an actionable failed tool message that directs the user to login.
+`update_mcp_server` is normally subject to Talon's exact-name approval policy. On an auto-approved invocation, a submitted `<redacted>` restores the unseen stored value at the same location, but it may not accompany any managed change other than `allowedTools` or `disabledTools`: changing a command, transport, URL, or another routing field could redirect a retained credential. An approved update may make such a change, and an update that supplies no restored secret may use `${ENV_VAR}` references instead of literals.
 
-The backend proxy has a related but distinct recovery policy. On a closed or disconnected transport it serializes forced invalidation of that backend but **does not replay** the operation, because it may have completed. It returns an error asking the user to verify the outcome before retrying. If disconnect cleanup reveals a reauthentication failure, that login error is returned instead.
+A warning is logged when the configuration file or token directory lies inside the agent workspace, but that warning and the managed API are not a confidentiality boundary. Talon's normal shell backend can use an accessible absolute path and bypass redaction or the update API. Keep literal secrets out of MCP JSON, use environment references, and use an OS account, keyring, or sandbox boundary when the Talon process itself must not read a credential.
 
-The timeout middleware is attached to both the primary agent stack and every delegated subagent stack when MCP tools are present. In the primary stack it is ordered inside the server-hooks wrapper, allowing timeout failures to participate in `PostToolUseFailure`.
+## OAuth authorization and credential persistence
 
-## OAuth lifecycle, login, and provider policies
-
-`FileTokenStorage` isolates credentials by a path-safe server identity and effective endpoint. It keeps token, client registration, OAuth metadata, and expiry in private atomically replaced files, and moves blocking storage work off the event loop. `_ExpiryAwareOAuthClientProvider` restores stored expiry and metadata and serializes refresh through a cross-process sidecar lock. After acquiring that lock it reloads credential state; if it cannot obtain the lock, it avoids an unlocked refresh that could reuse a rotating refresh token.
+Set `auth: "oauth"` only on a remote server. Ordinary loading is non-interactive: if no stored token exists, Talon reports `unauthenticated` and directs the operator to login instead of opening an authorization flow. `authenticate_mcp_server` is available only for configured OAuth servers and authenticates one server at a time. An attended channel invocation binds authorization to its tool-call ID and channel handler; URL/device-code presentation and callback collection are scoped to that binding. Scheduled and background work without such a handler receives guidance to use `deepagents-talon mcp login <server>`.
 
 ```mermaid
 sequenceDiagram
-    participant Tool as MCP tool load
-    participant Provider as OAuth provider
-    participant Store as Token storage
-    participant Lock as Refresh lock
-    participant Auth as Authorization server
-    Tool->>Provider: request with expired token
-    Provider->>Store: load token and expiry
-    Provider->>Lock: acquire token lock
-    Provider->>Store: reload state after lock
-    Provider->>Auth: refresh if still needed
-    Auth-->>Provider: token response
-    Provider->>Store: atomically persist token and expiry
-    Provider->>Lock: release lock
+    participant Agent as Attended Talon turn
+    participant Provider as MCP tool provider
+    participant Channel as Channel handler
+    participant OAuth as OAuth server
+    participant Store as Credential storage
+
+    Agent->>Provider: authenticate_mcp_server
+    Provider->>OAuth: start authorization
+    OAuth->>Channel: authorization URL or device code
+    Channel-->>OAuth: matching callback when required
+    OAuth->>Store: persist grant and expiry
+    Provider->>Provider: schedule reload
+    Provider-->>Agent: completed
 ```
-This is the refresh critical section: the post-lock reload prevents reuse of a refresh token another process may have rotated.
 
-Runtime loading is non-interactive. Missing configured OAuth credentials, failed refresh, and authentication challenges become an unauthenticated server result; the provider raises `MCPReauthRequiredError` instead of prompting in an agent execution path. A configured static `Authorization` header takes precedence over stored OAuth credentials. Explicit OAuth with no stored token is reported as unauthenticated without connecting.
+*Persisting credentials schedules a future reload even if later notification or session teardown fails.*
 
-`dcode mcp login` resolves an explicit configuration alone or follows normal precedence and trust-gated discovery. Login is supported for remote `http` and `sse` transports, including servers discovered through a 401 challenge. Re-login hides existing tokens from the authorization flow instead of deleting them, preserving a prior credential if the new authorization is abandoned or fails. CLI and Textual presentation share the `OAuthInteraction` boundary for browser, callback or paste-back, and device-code steps. After successful Textual login, the server enters `awaiting_reconnect`, because the running agent still retains its prior tool construction.
+`FileTokenStorage` isolates token files by endpoint plus non-default client settings and stores tokens, registration, and absolute expiry under `~/.deepagents/mcp-tokens`. It uses owner-only directories/files, a lock for read-modify-write updates, and atomic private JSON writes. An expiry-aware provider restores the stored expiry after restart. A refresh response without `refresh_token` retains the stored token, while a fresh interactive grant without one clears a prior refresh token rather than attaching a possibly revoked grant.
 
-Provider-specific behavior is an extension seam. `resolve_provider()` chooses the first URL-matching provider from an ordered registry (`SlackProvider`, `GitHubProvider`, then `GenericProvider`). The Slack provider can be constructed with validated app credentials from configuration. Policies supply client metadata, control loopback callback support, and may perform pre-handshake login work; `GenericProvider` is the final fallback for spec-compliant servers.
+Explicit OAuth settings support `client_id`, `client_secret`, `token_endpoint_auth_method`, `callback_url`, and `scopes`. A confidential `client_secret` must be the complete raw `${ENV_VAR}` reference, must have a `client_id`, and is resolved only while loading. It is excluded from repr, token-file persistence, and the credential-storage identity. It is attached only when the persisted registration has the matching client ID; secret rotation or changing public to confidential client mode therefore retains the compatible grant without writing the secret to disk. Callback URLs, when explicit, must be canonical HTTP loopback URLs with an explicit non-default port and path and no credentials, query, or fragment.
 
-## Talon: a separate, operator-selected integration model
+OAuth discovery, registration, device authorization, and refresh use a dedicated HTTPS-only, proxy-ignoring SSRF-safe client. Endpoint validation rejects unsafe or private destinations, credentials in URLs, issuer mismatch where required, redirects, oversized JSON responses, and unbounded name resolution. The OAuth client does not trust ambient proxy configuration.
 
-Talon is an experimental runtime. Unlike dcode, it has **one** MCP configuration: `DEEPAGENTS_TALON_MCP_CONFIG` from Talon's runtime environment or the process environment, otherwise `~/.deepagents/.mcp.json`. There is no project discovery, layer merge, or dcode-style project-trust decision. The file must contain `mcpServers`; each name is constrained to letters, digits, `_`, and `-`, and Talon resolves braced environment references against the runtime environment before the process environment. A missing configuration file simply produces no MCP tools.
+## Operations and focused validation
 
-```mermaid
-flowchart TD
-    Config["One operator-selected JSON config"] --> Validate["Validate and resolve environment references"]
-    Validate --> Each["Load each server independently"]
-    Each --> Adapter["List tools through MCPAdapter"]
-    Adapter --> Filter["Apply allowedTools or disabledTools"]
-    Filter --> Names["Prefix tool names with server name"]
-    Names --> Agent["Talon agent tool set"]
-    Each --> Status["Per-server status on load failure"]
-    ConfigChange["Config update or reload tool"] --> Schedule["Increment refresh revision"]
-    Schedule --> Next["Reload before next agent turn"]
-```
-This is Talon's single-file load path; an individual server failure becomes status metadata rather than preventing healthy servers from loading.
+1. Place the selected configuration outside the agent workspace where possible; set `DEEPAGENTS_TALON_MCP_CONFIG` for a non-default path.
+2. Use `enabled: false` to deactivate a server without resolving its fields. For a remote OAuth server, run `deepagents-talon mcp login <server>` interactively, then allow the next turn to reload; verify active tools with `get_agent_tools`.
+3. Treat `reload_mcp_configuration` and an `update_mcp_server` success as scheduled activation, not proof that an existing turn changed capabilities. Diagnose invalid definitions before expecting a retry, because non-cancellation reload failures are considered applied.
+4. Put client secrets in an environment variable referenced as `${NAME}`; never write a literal `oauth.client_secret` or rely on a `${NAME:-default}` fallback for it.
 
-`MCPToolProvider` owns that load/reload boundary. It serializes reloads with an async lock and revision counters, and only reloads after a requested change (unless a forced reload is requested). It adds `get_mcp_server_status`, `authenticate_mcp_server` when an OAuth server exists, `reload_mcp_configuration`, and configuration-management tools. A successful reload changes capabilities for a later turn; running tasks retain their original tool set. MCP tool names are prefixed as `<server>_<tool>`, marked as Talon MCP tools, sorted, and then optionally selected by one of mutually exclusive `allowedTools` or `disabledTools` glob lists. Tool-name collisions with Talon's management tools fail the load.
-
-Talon applies a 30-second budget while listing one server's tools and continues to the next server on a recognized connection, OAuth, validation, or timeout failure. It reports `ok`, `unauthenticated`, or `error` metadata and maintains the invariant that only `ok` has tools. Standard loading is non-interactive: an OAuth server without stored credentials becomes `unauthenticated` and directs the operator to `deepagents-talon mcp login <server>`.
-
-### Talon configuration ownership and trust boundary
-
-The provider's `MCPConfigStore` exposes `get_mcp_configuration` and `update_mcp_server` rather than asking the agent to read or edit the file. Reads redact strings except transport/auth enums and exact `${ENV_VAR}` references; writes use an HMAC-derived revision compare-and-swap, a bounded POSIX sidecar lock, and atomic replacement. Updates normally require the Talon approval policy. If an auto-approved update restores a `<redacted>` stored value, it may change only tool filters: a changed command, transport, URL, headers, or other managed execution/routing field is rejected so a secret cannot silently be reused against a new command or endpoint. Unmanaged fields are preserved but not shown.
-
-This mediation is **not** a confidentiality boundary. Talon's default shell backend can read an absolute configuration or token path, so files located inside the agent workspace are warned about, not blocked. Use `${ENV_VAR}` references or an OS/process boundary that makes the secret unreadable by the agent process when confidentiality is required. Talon additionally rejects dangerous stdio environment overrides such as `LD_PRELOAD` and `PYTHONPATH`; remote OAuth cannot be combined with an `Authorization` header.
-
-### Talon OAuth and channel interaction
-
-Talon stores tokens under `~/.deepagents/mcp-tokens`, using a server-name plus endpoint-derived identity (and explicit OAuth settings when supplied), owner-only directories/files, a sidecar lock, and atomic writes. Refresh responses that omit a refresh token retain the stored refresh token; a fresh authorization grant deliberately does not carry it forward. Token reads and writes run off the event loop.
-
-An interactive `deepagents-talon mcp login <server>` forces authorization for a remote SSE or streamable HTTP server. In a channel-driven agent run, the narrow `authenticate_mcp_server` tool binds authorization events to the active invocation and channel handler; it avoids an unnecessary flow when credentials already work, unless the user explicitly requests reauthentication. Completion schedules a reload. A scheduled job or background subagent without a conversation handler cannot prompt for OAuth and receives an instruction to authorize from chat or use the CLI. Authorization completion is retained even if session teardown subsequently reports a sibling error.
-
-## Operations and focused tests
-
-For dcode, use `--no-mcp` to suppress all MCP loading, `--mcp-config PATH` to select an explicit configuration, and `--trust-project-mcp` only when project definitions should receive whole-project trust. `dcode mcp config` displays the discovery paths without opening configuration files. Use `dcode mcp login <server>` or `/mcp login <server>` for authentication, then reconnect or restart to construct tools with the newly stored token.
-
-For Talon, set `DEEPAGENTS_TALON_MCP_CONFIG` to select the single JSON configuration (otherwise use `~/.deepagents/.mcp.json`), inspect it through the management tool where available, and use `deepagents-talon mcp login <server>` for a remote OAuth flow. Treat a configuration change as a capability change: schedule or force reload, then verify it through Talon's agent-tool/status capabilities before relying on it.
-
-Focused dcode tests cover environment expansion including Slack OAuth credential validation, token-file isolation, privacy, expiry, atomic/off-event-loop persistence, and refresh-state restoration. They also cover per-server load isolation, argument normalization, configured timeout output, cancellation propagation, reauthentication conversion, no-replay disconnect recovery, and timeout propagation through custom, general-purpose, and forked delegated agents. Talon's MCP tests cover configuration validation and redaction, revision conflicts and approval-sensitive updates, isolated server load failures, reload scheduling, tool filtering, OAuth status/login, and credential persistence.
+Focused coverage is in `libs/talon/tests/test_mcp.py` for configuration, isolated loading, state, filtering, login, and revision behavior; `libs/talon/tests/test_mcp_auth.py` for storage, refresh-token semantics, safe OAuth networking, and confidential clients; `libs/talon/tests/unit_tests/test_mcp_config.py` for redaction, locking, compare-and-swap, approval-sensitive secret reuse, and workspace warnings; and `libs/talon/tests/test_mcp_middleware.py` for schema, argument, authorization-context, and protocol-error behavior.
 
 ## Related pages
 
-- [Code agent architecture](/openwiki/architecture/code-agent.md)
-- [Configuration layering](/openwiki/concepts/config-layering.md)
-- [Talon integration](/openwiki/integrations/talon.md)
+- [Talon Runtime Integration](/openwiki/integrations/talon.md)
+- [Permissions and Human-in-the-Loop Controls](/openwiki/concepts/permissions-hitl.md)
 - [Security operations](/openwiki/operations/security.md)
+- [Runtime behavior](/openwiki/architecture/runtime-behavior.md)

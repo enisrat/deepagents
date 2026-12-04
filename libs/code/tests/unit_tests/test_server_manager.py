@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import threading
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 if TYPE_CHECKING:
@@ -17,6 +17,7 @@ from deepagents_code._env_vars import SERVER_ENV_PREFIX
 from deepagents_code._server_config import ServerConfig
 from deepagents_code.client.launch.server import _ABANDONED_START_GRACE
 from deepagents_code.client.launch.server_manager import (
+    PrespawnedServer,
     _apply_server_config,
     _runtime_package_dependency,
     _write_pyproject,
@@ -149,6 +150,7 @@ class TestStartServerAndGetAgent:
         mock_server = MagicMock()
         mock_server.start = AsyncMock()
         mock_server.wait_for_graph_ready = AsyncMock()
+        mock_server.wait_for_model_ready = AsyncMock()
         mock_server.url = "http://127.0.0.1:2024"
 
         with (
@@ -189,6 +191,7 @@ class TestStartServerAndGetAgent:
         server = MagicMock(
             start=AsyncMock(),
             wait_for_graph_ready=AsyncMock(),
+            wait_for_model_ready=AsyncMock(),
             url="http://127.0.0.1:2024",
         )
         agent = MagicMock()
@@ -265,6 +268,7 @@ class TestStartServerAndGetAgent:
         mock_server = MagicMock()
         mock_server.start = AsyncMock()
         mock_server.wait_for_graph_ready = AsyncMock()
+        mock_server.wait_for_model_ready = AsyncMock()
         mock_server.url = "http://127.0.0.1:2024"
 
         captured: list[ServerConfig] = []
@@ -321,7 +325,7 @@ class TestStartServerAndGetAgent:
         loop_ran = threading.Event()
         loop_ran_during_stop: list[bool] = []
 
-        async def wait_forever(_graph_name: str) -> None:
+        async def wait_forever(*_args: object) -> None:
             graph_wait_entered.set()
             await asyncio.Event().wait()
 
@@ -333,6 +337,7 @@ class TestStartServerAndGetAgent:
         server = MagicMock(
             start=AsyncMock(),
             wait_for_graph_ready=wait_forever,
+            wait_for_model_ready=wait_forever,
             stop=stop,
             url="http://127.0.0.1:2024",
         )
@@ -386,6 +391,7 @@ class TestStartServerAndGetAgent:
         server = MagicMock(
             start=AsyncMock(),
             wait_for_graph_ready=AsyncMock(side_effect=RuntimeError("graph failed")),
+            wait_for_model_ready=AsyncMock(side_effect=RuntimeError("graph failed")),
             url="http://127.0.0.1:2024",
         )
 
@@ -409,6 +415,97 @@ class TestStartServerAndGetAgent:
             )
 
         server.stop.assert_called_once_with(grace=expected_grace)
+
+
+class TestGraphReadinessRequired:
+    """Interactive local launches wait only for the model, not MCP discovery."""
+
+    @pytest.mark.parametrize(
+        ("interactive", "sandbox_type", "experimental", "candidates", "expected"),
+        [
+            (True, None, False, True, False),
+            (True, "none", False, True, False),
+            (False, None, False, False, True),
+            (True, "modal", False, False, True),
+            (True, None, True, True, True),
+            (True, None, True, False, False),
+        ],
+    )
+    def test_waits_for_the_graph_only_when_needed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        interactive: bool,
+        sandbox_type: str | None,
+        experimental: bool,
+        candidates: bool,
+        expected: bool,
+    ) -> None:
+        """Headless, sandboxed and extension-candidate launches wait for the graph."""
+        from deepagents_code._env_vars import EXPERIMENTAL
+        from deepagents_code.client.launch.server_manager import (
+            graph_readiness_required,
+        )
+
+        monkeypatch.setenv(EXPERIMENTAL, "1" if experimental else "0")
+        with patch(
+            "deepagents_code.extensions.runtime.has_extension_candidates",
+            return_value=candidates,
+        ):
+            assert (
+                graph_readiness_required(
+                    interactive=interactive,
+                    sandbox_type=sandbox_type,
+                    project_context=None,
+                    trust_project_extensions=False,
+                    extension_paths=(),
+                )
+                is expected
+            )
+
+    @pytest.mark.parametrize("interactive", [True, False])
+    async def test_startup_uses_the_matching_probe(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interactive: bool
+    ) -> None:
+        from deepagents_code._env_vars import EXPERIMENTAL
+
+        monkeypatch.delenv(EXPERIMENTAL, raising=False)
+        project_root = tmp_path / "project"
+        project_root.mkdir()
+        monkeypatch.chdir(project_root)
+        work_dir = tmp_path / "runtime"
+        work_dir.mkdir()
+        server = MagicMock(
+            start=AsyncMock(),
+            wait_for_graph_ready=AsyncMock(),
+            wait_for_model_ready=AsyncMock(),
+            url="http://127.0.0.1:2024",
+        )
+        with (
+            patch.dict(os.environ, {}, clear=False),
+            patch(
+                "deepagents_code.client.launch.server_manager.tempfile.mkdtemp",
+                return_value=str(work_dir),
+            ),
+            patch("deepagents_code.client.launch.server_manager._scaffold_workspace"),
+            patch(
+                "deepagents_code.client.launch.server.ServerProcess",
+                return_value=server,
+            ),
+            patch(
+                "deepagents_code.client.remote_client.RemoteAgent",
+                return_value=MagicMock(),
+            ),
+        ):
+            await start_server_and_get_agent(
+                assistant_id="agent", mcp_config_path=None, interactive=interactive
+            )
+
+        if interactive:
+            server.wait_for_model_ready.assert_awaited_once_with()
+            server.wait_for_graph_ready.assert_not_called()
+        else:
+            server.wait_for_graph_ready.assert_awaited_once_with("agent")
+            server.wait_for_model_ready.assert_not_called()
 
 
 class TestWritePyproject:
@@ -516,3 +613,79 @@ class TestServerSession:
 
 class TestPreflightValidateMCPConfig:
     """Pre-flight validation of `--mcp-config` raises an actionable error."""
+
+
+class _FakeStart:
+    """Stand-in for `start_server_and_get_agent` that pauses at the spawn."""
+
+    def __init__(self) -> None:
+        self.events: list[str] = []
+        self.server = MagicMock()
+        self.result = (MagicMock(), self.server, None)
+
+    async def __call__(self, **kwargs: Any) -> tuple[Any, Any, None]:
+        self.events.append("spawn")
+        try:
+            await kwargs["after_spawn"]()
+            self.events.append("health")
+        except asyncio.CancelledError:
+            self.events.append("reaped")
+            raise
+        return self.result
+
+
+class TestPrespawnedServer:
+    """The early server start spawns, pauses, and has exactly one owner."""
+
+    async def test_adopt_runs_gate_before_health_check(self) -> None:
+        """The app's gate must finish before the health check runs."""
+        fake = _FakeStart()
+
+        async def gate() -> None:
+            await asyncio.sleep(0)
+            fake.events.append("gate")
+
+        with patch(
+            "deepagents_code.client.launch.server_manager.start_server_and_get_agent",
+            fake,
+        ):
+            prespawned = PrespawnedServer(assistant_id="agent")
+            await prespawned.wait_spawned()
+            assert fake.events == ["spawn"]
+            result = await prespawned.adopt(after_spawn=gate)
+            await prespawned.aclose()
+
+        assert result is fake.result
+        assert fake.events == ["spawn", "gate", "health"]
+        fake.server.stop.assert_not_called()
+
+    async def test_aclose_reaps_unadopted_start(self) -> None:
+        """A start that the app never adopts is cancelled, not left running."""
+        fake = _FakeStart()
+        with patch(
+            "deepagents_code.client.launch.server_manager.start_server_and_get_agent",
+            fake,
+        ):
+            prespawned = PrespawnedServer(assistant_id="agent")
+            await prespawned.wait_spawned()
+            await prespawned.aclose()
+
+        assert fake.events == ["spawn", "reaped"]
+
+    async def test_failed_start_surfaces_on_adopt(self) -> None:
+        """A start that fails before the spawn reports the error to the app."""
+        msg = "bad mcp config"
+
+        async def fail(**_: object) -> None:
+            await asyncio.sleep(0)
+            raise ValueError(msg)
+
+        with patch(
+            "deepagents_code.client.launch.server_manager.start_server_and_get_agent",
+            fail,
+        ):
+            prespawned = PrespawnedServer(assistant_id="agent")
+            await prespawned.wait_spawned()
+            with pytest.raises(ValueError, match=msg):
+                await prespawned.adopt(after_spawn=AsyncMock())
+            await prespawned.aclose()

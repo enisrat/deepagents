@@ -32,6 +32,7 @@ RELEASE_INTEGRATION_ENV = {
     "MODAL_TOKEN_ID": "${{ needs.build.outputs.package == 'langchain-modal' && secrets.MODAL_TOKEN_ID || '' }}",
     "MODAL_TOKEN_SECRET": "${{ needs.build.outputs.package == 'langchain-modal' && secrets.MODAL_TOKEN_SECRET || '' }}",
     "OPENAI_API_KEY": "${{ needs.build.outputs.package == 'deepagents' && secrets.OPENAI_API_KEY || '' }}",
+    "PACKAGE": "${{ needs.build.outputs.package }}",
     "RUNLOOP_API_KEY": "${{ needs.build.outputs.package == 'langchain-runloop' && secrets.RUNLOOP_API_KEY || '' }}",
     "VERCEL_TOKEN": "${{ needs.build.outputs.package == 'langchain-vercel-sandbox' && secrets.VERCEL_TOKEN || '' }}",
 }
@@ -115,6 +116,14 @@ def test_release_keeps_disabled_package_scoped_integration_wiring() -> None:
     )
     assert run_step["if"] is False
     assert run_step["env"] == RELEASE_INTEGRATION_ENV
+
+
+def test_trusted_publishing_jobs_use_release_environment() -> None:
+    """PyPI and TestPyPI trusted publishers are bound to the `release` environment."""
+    jobs = _load_workflow("release.yml")["jobs"]
+    for name in ("test-pypi-publish", "publish"):
+        assert jobs[name]["permissions"] == {"id-token": "write"}
+        assert jobs[name]["environment"] == "release"
 
 
 def test_openwiki_uses_dedicated_environment_and_token() -> None:

@@ -1,185 +1,160 @@
 ---
 type: operations guide
-title: CI, Change Selection, and Labels
-description: How CI selects monorepo work, routes reusable tests and evaluations, validates lockfiles, aggregates results, and uses narrowly scoped maintainer labels safely. It also documents privileged pull-request labeling and release-sensitive ripgrep coverage.
-tags: [ci, github-actions, change-detection, labels, testing, security]
+title: CI Gates and Labels
+description: Operational map of merge CI, trusted GitHub label automation, issue hygiene, Dependabot lock repair, OpenWiki updates, PR title linting, and curated release-note workflows. Explains which checks can block a merge and how privileged automation keeps untrusted pull-request content outside its execution boundary.
+tags: [ci, github-actions, labels, release-automation, security]
 verified:
   - by: openwiki/0.4.2
-    at: 2026-10-24T08:05:08.866Z
+    at: 2026-12-02T08:05:04.744Z
 sources:
-  - id: openwiki-source-68af6821b228c8c5f21685d2
-    resource: repo://.github/scripts/release/install_ripgrep.sh
-  - id: openwiki-source-75ab344a500d6a7392581a42
-    resource: repo://.github/scripts/tests/workflows/test_ci_workflow.py
-  - id: openwiki-source-62330473ce7398c9846a86ce
-    resource: repo://.github/scripts/tests/workflows/test_release_python_matrix.py
-  - id: openwiki-source-ce9e844e8d33dbc3e766d8f1
-    resource: repo://.github/scripts/tests/workflows/test_workflow_secret_scoping.py
-  - id: openwiki-source-4d9cccca7700db7220ec055e
-    resource: repo://.github/workflows/_test.yml
-  - id: openwiki-source-e20813387da065eff52a6977
-    resource: repo://.github/workflows/ripgrep_timeout_comment.yml
-generated: { by: "openwiki/0.4.2", at: "2026-10-24T08:05:08.866Z" }
+  - id: openwiki-source-c5a41754b1ef69f219c355e7
+    resource: repo://.github/scripts/checks/check_project_readmes.py
+  - id: openwiki-source-f59dcf85e4ad8ca3f9f6d5de
+    resource: repo://.github/scripts/checks/curated_apply_only.py
+  - id: openwiki-source-b973af1e6113297d92b743dc
+    resource: repo://.github/scripts/checks/readme-gate.js
+  - id: openwiki-source-8dfd37cb54fafdc323a98ea2
+    resource: repo://.github/scripts/labeling/pr-labeler.js
+  - id: openwiki-source-6ac03f1bfd66c4bc4a761a5c
+    resource: repo://.github/scripts/labeling/sync-topic-labels.js
+  - id: openwiki-source-ea29da8749b893917f11666d
+    resource: repo://.github/scripts/release/release-notes.js
+  - id: openwiki-source-164e2da859b5277df81c7d94
+    resource: repo://.github/workflows/ci.yml
+  - id: openwiki-source-f3b5c907f623eb11b8b049da
+    resource: repo://.github/workflows/close_unchecked_issues.yml
+  - id: openwiki-source-2566800319fce75c93e6bce5
+    resource: repo://.github/workflows/dependabot_lockfile_fix.yml
+  - id: openwiki-source-6d4b4e707b8d60b6ccfa3425
+    resource: repo://.github/workflows/openwiki-update.yml
+  - id: openwiki-source-fa7f93c575430256a6892cd7
+    resource: repo://.github/workflows/pr_labeler_backfill.yml
+  - id: openwiki-source-f8781d847f6481a966a44a68
+    resource: repo://.github/workflows/pr_labeler.yml
+  - id: openwiki-source-12805fbf767dc2a3e238645e
+    resource: repo://.github/workflows/pr_lint.yml
+  - id: openwiki-source-984d7e4d8a06d5ecb1ea32ec
+    resource: repo://.github/workflows/project_readme_check.yml
+  - id: openwiki-source-4541a26c837a99dc39a0ee0c
+    resource: repo://.github/workflows/release_notes.yml
+  - id: openwiki-source-88c8fb547983f8768347b62e
+    resource: repo://.github/workflows/sync_topic_labels.yml
+  - id: openwiki-source-3a843dc585a92a6da16415af
+    resource: repo://.github/workflows/tag-external-issues.yml
+generated: { by: "openwiki/0.4.2", at: "2026-12-02T08:05:04.744Z" }
 ---
 
-# CI, Change Selection, and Labels
+# CI Gates and Labels
 
-CI and PR metadata are related but separate systems. [`ci.yml`](../../.github/workflows/ci.yml) is the event entrypoint and produces the required `✅ CI Success` result; reusable `_*.yml` workflows centralize test, lint, lockfile, and eval mechanics. [`pr_labeler.yml`](../../.github/workflows/pr_labeler.yml) is the sequential writer for PR size, title, path, provenance, and contributor labels. The taxonomy in [`.github/LABELS.md`](../../.github/LABELS.md) is the contract for label meanings, writers, readers, and maintainer overrides.
+This page separates three different control-plane roles:
 
-See [Development](development.md) for local commands, the [Testing Guide](../testing/testing-guide.md) for test conventions, [Run Evals](../workflows/run-evals.md) for eval entrypoints, and [GitHub Action](../integrations/github-action.md) for the published action. The `.github` layout reserves non-underscore workflow files for event entrypoints and `_*.yml` for `workflow_call` components.
+- **Merge gates** report checks that branch protection may require, including `✅ CI Success` and any separately required workflow check.
+- **Governance and advisory automation** classifies work, keeps taxonomy data current, posts warnings, or closes malformed issues. It does not itself authorize a merge.
+- **Labels** are routing, classification, or explicit acknowledgement data. A label is not an identity, permission grant, or substitute for branch protection, environment protection, reviewer approval, or a GitHub App's credentials.
 
-## Main CI: select work, then aggregate it
+See [Development](development.md), [Security](security.md), [GitHub Actions](../integrations/github-action.md), and the [testing guide](../testing/testing-guide.md).
 
-`ci.yml` runs on pull requests, pushes to `main`, and merge-group events. It grants read-only `checks`, `contents`, and `pull-requests` permissions. The latter is deliberately available to the called test workflow so it can read current PR labels; a called workflow can narrow but cannot increase the caller's permissions.
+## Merge-facing CI
 
-The `changes` job uses `dorny/paths-filter` outputs to decide which package lint and test callers run. Each filter includes its package, the local CI/test/lint workflow files, and local actions, so infrastructure changes exercise affected packages. Editable local dependency relationships also expand fan-out: an SDK change selects dependents such as Code, Talon, Evals, and partner integrations. In contrast, every package job runs on a `main` push. `talon-src` intentionally tracks only `libs/talon/**`; it distinguishes a Talon-source edit from the broader Talon test fan-out caused by Code or SDK changes.
-
-```mermaid
-flowchart TD
-    Event["PR, main push, or merge group"] --> Changes["changes: paths-filter outputs"]
-    Changes --> Lock["Check all lockfiles"]
-    Changes --> Fanout["Selected lint and test reusable callers"]
-    Fanout --> Gate["CI Success"]
-    Lock --> Gate
-    Gate --> Result["Required aggregate result"]
-```
-
-*Path selection controls package work, but lockfile validation and the aggregate gate remain part of every CI run.*
-
-`ci_success` uses `always()`, requires the lockfile job plus all package jobs, ignores jobs that were intentionally skipped, and otherwise rejects failures. Its trusted-base `ci_gate.py` also permits only one narrow waiver: on a `pull_request` that does **not** modify `libs/talon`, `failure` from `lint-talon` or `test-talon` is advisory. The same failures remain blocking for Talon changes, pushes, and merge groups; cancellations remain blocking off `push`. An advisory job may maintain a PR comment, but is deliberately absent from the gate's dependencies. Gate code is sparse-checked out from `github.base_ref` (or the triggering SHA outside PRs), preventing PR code from redefining the required-check decision; the PR copy is a bootstrap fallback only while the base lacks the helper.
-
-A Deepagents-only change also runs a small QuickJS prompt-snapshot smoke test when the full QuickJS suite is not selected. Evals changes run the Evals package tests and a DRBench reproducibility job that builds the dataset twice and diffs it. The helper-script test job runs `python -m pytest .github/scripts/tests -v` except on the curated-notes fast path.
-
-## Reusable tests, live labels, and ripgrep coverage
-
-The local [`uv_setup`](../../.github/actions/uv_setup/action.yml) composite action installs a pinned `uv`, selects the requested Python version, prunes caches, and scopes cache dependency globs to the caller's `pyproject.toml`, `uv.lock`, and requirements files. Reuse it rather than copying setup steps.
-
-`.github/workflows/_test.yml` is a `workflow_call` unit-test component. Callers must supply a working directory and a JSON array of quoted Python-version strings; optional extra legs are JSON objects with string `python-version` and `os`. A validation job rejects malformed matrices before a non-fail-fast matrix starts. Each leg checks out code, invokes `uv_setup`, runs `uv sync --group test`, runs `make test` on non-Windows runners or direct pytest on Windows, and verifies that the worktree stayed clean. Talon additionally installs Node 24. CI’s declared package matrices are checked against each package’s `requires-python`; release pre-checks consume the matrix resolved during the build, reject unusable version specifiers, and require each release option to resolve at least one supported interpreter.
-
-### Labels are control planes, not test results
-
-The `ci:*` namespace is a narrow, maintainer-controlled input to a specific gate, not a PR labeler output and not evidence that a check passed. A consuming step must read the label from the live GitHub API on a PR run: reruns replay the old webhook payload, so event labels can be stale. The lookup uses a single `per_page=100` request and exact label matching. If it fails, the step emits an error and resolves the override to its enforcing value—**fail closed**—rather than treating partial or unavailable data as authorization. Push and merge-group runs have no PR label context and retain enforcement.
-
-`ci:allow-warnings` is one example: it supplies `-W default` to pytest for that run, which overrides the package warning filter. It does not grant a general exception, and per-test warning marks still apply. Add an override only when it has a pre-existing, described repository label and taxonomy entry, a live lookup in the exact consumer, an explicit narrow predicate, and a test for both the enabled and unavailable-label cases.
-
-### Ripgrep installation paths
-
-The reusable workflow has exactly two Linux `libs/deepagents` installation paths, selected by whether a PR is release-sensitive (a `release-please--` head ref or a `release(` title). The installer itself downloads the pinned `ripgrep` 14.1.0 x86_64 musl release, verifies its pinned SHA-256, installs `rg` into `/usr/local/bin`, and fails on unsupported architecture or any download, verification, extraction, installation, or probe failure. Callers, rather than the installer, decide whether such a failure is fatal.
+`ci.yml` runs for pull requests, merge groups, and pushes to `main`. It aggregates lockfile validation, text hygiene where applicable, path-selected package lint/test jobs, and helper-script validation in `✅ CI Success`. The aggregate job uses an explicit expected-job contract rather than treating every visible green or skipped status as success.
 
 ```mermaid
 flowchart TD
-    Start["Linux deepagents test leg"] --> Release{"Release-sensitive run"}
-    Release -->|"No ordinary PR"| Soft["Bound installer for 120 seconds"]
-    Release -->|"Yes or push or merge group"| Strict["Unbounded strict installer"]
-    Soft --> SoftResult{"Timeout and rg missing"}
-    SoftResult -->|"Yes"| SoftMarker["Upload one-day marker artifact"]
-    SoftResult -->|"No"| Covered["Set expected rg when usable"]
-    Strict --> InstallOK{"Install succeeded"}
-    InstallOK -->|"Yes"| Covered
-    InstallOK -->|"No"| Label{"Live bypass is exactly true"}
-    Label -->|"No"| Fail["Fail test leg"]
-    Label -->|"Yes and rg usable"| Covered
-    Label -->|"Yes and rg missing"| StrictMarker["Upload one-day marker artifact"]
+    Event["PR merge group or main push"] --> Changes["Determine selected work"]
+    Event --> Locks["Validate lockfiles"]
+    Event --> Hygiene["Run text hygiene when applicable"]
+    Changes --> PackageJobs["Run selected package jobs"]
+    Changes --> Options["Validate release helpers when selected"]
+    Locks --> Gate["Validate expected results"]
+    Hygiene --> Gate
+    PackageJobs --> Gate
+    Options --> Gate
+    Gate --> Status["CI Success check"]
+    Status --> Protection["Branch protection policy"]
 ```
 
-*The label authorizes a documented loss of coverage after an install failure; it never turns missing ripgrep coverage into a successful ripgrep test.*
+*`ci_success` emits the aggregate status; repository branch-protection configuration, not the workflow alone, decides whether that status is required to merge.*
 
-Release-sensitive PRs, pushes, and merge-group legs run an unbounded strict installation. A successful installation sets `DEEPAGENTS_RIPGREP_EXPECTED=1`; the filesystem test helper then fails, rather than skips, ripgrep-gated tests if `rg` is unexpectedly absent. This protects real-binary behavior, including symlink containment. On a release-sensitive PR only, the live `ci:skip-ripgrep` label can tolerate a failed strict install. The step first probes `rg`: if it works, coverage remains required; only when it is missing does the run continue without ripgrep and allow the gated tests to skip. A failed label lookup, an absent label, a value other than exact `true`, a push, or a merge-group run remains strict.
+`ci_success` runs with `always()` and fails closed when its change-selection contract is invalid, a required result is missing, a result is unknown, or a required job was skipped. Lockfile failure always blocks. Text hygiene may be skipped only on a push, and release-helper validation may be skipped for an unchanged PR input set. The only failure waiver is deliberately narrow: a PR that does not modify `libs/talon/**` may pass despite failed `lint-talon` or `test-talon`; a sticky advisory preserves the failure and calls for a separate Talon fix. Merge-group evaluation remains strict. A cancelled push job is tolerated only after a GitHub API lookup establishes that the branch has advanced beyond the run SHA.
 
-An ordinary Deepagents PR uses `sudo timeout --signal=TERM --kill-after=10s 120s` around the installer. Statuses 124 and 137 are timeouts; other nonzero results fail the job. A timeout with a working `rg` is not a coverage loss. A timeout with no usable binary writes a marker artifact named from package, OS, and Python version, retained for one day. A bypassed strict release-PR failure with no `rg` writes the same kind of marker; the shared upload step consumes either producer. Thus the artifact describes an actual coverage gap, not merely a slow command or the presence of a label.
+A release-bot changelog-only curated-notes apply is another narrow CI path. It does not claim skipped package jobs passed: after trusted detection finds one conclusive parent `✅ CI Success` result, the apply head inherits success only from a successful parent and remains failed for a failed parent. Its diagnostic is read-only and cannot change that verdict. To refresh the decision after repairing a parent, rerun the parent as needed, wait for its aggregate check, then rerun **all** jobs on the apply head.
 
-The release workflow repeats the strict policy before artifact unit tests. Its `dangerous-skip-ripgrep-check` dispatch input, propagated from a qualifying merged release PR label, is the only release bypass: an install failure without it fails publishing checks; with it, a usable `rg` preserves coverage and a missing binary skips gated tests and records “Published without ripgrep coverage” in the run summary. The label is therefore a risk acknowledgement with observable reporting consequences, not an equivalent substitute for successful ripgrep coverage.
+### README acknowledgement is a separate check
 
-## Ripgrep warning reporting and trust boundary
+`📄 Project README check` is intentionally outside `✅ CI Success`. It reacts to PR title and label changes as well as code updates, allowing a `docs:` title or `ci:ack-readme` acknowledgement to be evaluated without restarting aggregate CI. It blocks merging only if branch protection independently requires this status.
 
-[`ripgrep_timeout_comment.yml`](../../.github/workflows/ripgrep_timeout_comment.yml) is a non-gating `workflow_run` consumer of completed successful or failed PR CI runs. It runs in the base repository context so it can write an issue comment even for fork PRs, but it does **not** check out or execute PR-authored code. It reads artifact names through the API, resolves the PR from workflow metadata or an open head-ref match, and ignores an old CI run when the PR head SHA has advanced. A missing PR is a normal race and is logged rather than treated as a workflow failure.
+The check protects the root and distributed-package landing-page READMEs. Its detector recognizes only a valid lowercase Conventional Commit `docs` type, includes a rename's previous path, and derives its package coverage from manifests in tests. Enforcement paginates changed files and live labels, fails closed on malformed or incomplete ordinary responses and label-lookup failures, and treats GitHub's 3,000-file limit as an acknowledgement-required unknown. A same-repository PR gets a sticky comment; a fork falls back to the job summary because its token can be read-only. The detector is loaded from the base branch with credentials disabled, but this remains a `pull_request` workflow: review and branch protection still protect changes to its policy.
 
-The workflow keys concurrency on head SHA, then creates, updates, or removes a sticky comment owned by `github-actions[bot]`. It recognizes only unexpired `ripgrep-timeout-` artifacts. No artifact removes a previous bot warning; artifacts name the affected matrix legs. Release-PR wording reports a bypassed strict failure, whereas ordinary-PR wording reports a two-minute timeout. That distinction is based on PR kind, not on a later label read, so a label API failure cannot make the report claim the wrong failure mode. The later live-label read only says whether release dispatch propagation is confirmed; failure leaves it unconfirmed. Removing the label and rerunning CI is the route to restore coverage.
+## Trusted labeling and issue triage
 
-## Lockfiles
+### PR labeler
 
-`check-lockfiles.yml` is a reusable, five-minute, read-only workflow called unconditionally by CI. It checks out full history, sets up Python 3.14 through `uv_setup` with caching disabled, and calls:
+`🏷️ PR Labeler` uses `pull_request_target` for open, synchronize, reopen, and edit events. That event has repository-context privileges, so the job checks out the **base branch only** before requiring `.github/scripts/labeling/pr-labeler.js`; it must never check out or execute PR-head code in this job. It has an environment named `labeling`, read-only contents access, and narrowly scoped PR/issue write permissions. The GitHub App token used for private organization membership is created only for an `opened` event; a missing token fails classification rather than silently guessing.
+
+```mermaid
+flowchart TD
+    Event["PR target event"] --> Base["Check out trusted base branch"]
+    Base --> Rename["Canonicalize non-release title scopes"]
+    Rename --> Facts["Read PR title files labels and branch"]
+    Facts --> Classify["Apply config-driven labels"]
+    Event --> Opened{"Opened event"}
+    Opened -->|"yes"| Membership["GitHub App checks org membership"]
+    Membership --> Contributor["Apply internal external and tier labels"]
+    Opened -->|"no"| Classify
+    Contributor --> Classify
+```
+
+*Privileged behavior runs from the trusted base checkout; PR metadata and changed-file API results are data inputs, not executable checkout content.*
+
+The shared configuration owns label colors/descriptions, size thresholds, file/branch/topic rules, Conventional-Commit type and scope mappings, aliases, and the external-contributor threshold. The labeler calculates size excluding configured docs paths and lockfiles, adds file, branch, title, package/integration, and topic labels, and removes stale size or title-derived labels. It creates missing managed labels before batch application to avoid a missing label rejecting all additions. Alias normalization occurs before title labeling, but release titles are deliberately not rewritten.
+
+On opening a PR, membership is checked through the App so private organization membership can be resolved. Active members are internal; a 404 is external; bots are treated as internal; other API failures fail the step. External PR authors can receive contributor-tier labels based on merged-PR history. The App token is used when applying `org:external` because events created with the default `GITHUB_TOKEN` do not trigger downstream workflows. The per-PR concurrency scheme retains an `opened` run while cancelling superseded updates, avoiding a race that loses initial contributor classification.
+
+`🏷️ PR Labeler Backfill` is a manual migration tool for open PRs. Its positive `max_items` bound limits attempts; it caches contributor results, records per-item failures, and fails the run if any item could not be processed. When contributor tier data is unknown, it leaves tier labels untouched rather than removing a possibly correct label.
+
+`Tag External Issues` applies the same membership and tier logic to newly opened issues, with a bounded manual backfill for open non-PR issues. It does not label PRs, preventing concurrent PR label mutation with the unified labeler.
+
+### Unchecked issues and topic manifest
+
+`Close Unchecked Issues` runs on newly opened issues. It closes external programmatic-looking submissions that lack both an issue type and supported form label, unless the timeline identifies a transferred issue; it also closes external issues with no template checkboxes. Internal users are exempt from the remaining checklist and Area-section rules. For external users, no checked box, an incomplete Submission checklist, or a missing/unselected Area closes the issue as `not_planned` after a comment explaining how to resubmit. Membership-lookup failure is handled carefully: the first programmatic-submission rule is skipped, while remaining rules continue if their membership lookup cannot establish an internal exemption. This is governance hygiene, not an authorization decision.
+
+`Sync topic label manifest` runs daily at 08:17 UTC or manually. It reads repository `topic:*` labels, merges them with `.github/topic-labels.json`, sorts the result, and opens or refreshes one `automation/sync-topic-labels` PR. Existing manifest choices are retained even if a repository label is absent; retirement requires an explicit manifest edit. If no topic labels are returned, the helper refuses to overwrite the manifest. A manual `classifier_issue` invocation instead performs a read-only classifier dry run and uploads validated score data as an artifact.
+
+## Other privileged maintenance paths
+
+### Dependabot lockfile repair
+
+`🤖 Dependabot Lockfile Fix` is a `pull_request_target` workflow with a write-capable path, guarded specifically for same-repository `dependabot[bot]` PRs on `dependabot/uv/` branches. It first checks out the event base SHA as `trusted-source`, then checks out the exact PR head without persisted credentials for preflight and lock regeneration. It accepts only `pyproject.toml` and `uv.lock` changes directly inside uv directories parsed from trusted `.github/dependabot.yml`; empty parses or empty changed-file sets fail closed.
+
+The workflow disables the uv cache in this trusted-context job and runs `uv lock` before it mints a contents-write App token. Thus dependency resolution and any attacker-influenced build behavior cannot access push credentials. It copies only regenerated lockfiles into a separately checked-out, SHA-verified PR head, commits only staged lockfiles, then mints the App token only when a change exists and pushes to the known head ref. The actor guard prevents the App's resulting synchronize event from looping. Do not broaden this guard to arbitrary Dependabot branches or permit PR-head checkout with credentials.
+
+### OpenWiki updates
+
+`OpenWiki Update` runs on demand and daily at 08:00 UTC in the `openwiki` environment. It checks out without persisted credentials, installs the pinned OpenWiki CLI, and runs `openwiki code --update --print`. Before committing, it restores its own workflow file and stages only `openwiki` and `AGENTS.md`; it runs hygiene over those staged files. The write-capable App token is created only after generation.
+
+The workflow force-updates the repository-owned `openwiki/update` branch, creates or refreshes one PR, and closes a now-obsolete update PR when there is no diff. It then polls the PR and verifies its number, `main` base, repository-owned expected head, exact generated SHA, open state, and lack of conflicts before requesting a SHA-pinned squash merge. A 405 merge response is treated as unmet merge requirements and retried for up to 20 minutes; other failures stop the run. The automated merge is still subject to repository merge policy.
+
+### PR title lint and release-note curation
+
+`🏷️ PR Title Lint` runs in the ordinary `pull_request` context. It rejects surrounding whitespace and empty scope parentheses, then applies the configured Conventional Commit type/scope policy. `ci:skip-title-lint` is an explicit lint bypass label, not an authorization mechanism. A serialized companion job reads live labels and maintains a sticky warning describing the release-please consequence; inability to comment, including on forks, falls back to the job summary rather than changing the lint decision.
+
+`📝 Curate release notes` has a deliberately split trust model. It receives release-PR readiness events through `pull_request_target` and maintainer comments through `issue_comment`, but checks out trusted `main` automation into `trusted-source`; release PR contents are fetched as untrusted API data and are never checked out or executed. Only recognized same-repository, open `main` release-please branches whose component exists in the release configuration and agrees with `release(<component>): <version>` are eligible. Manual `@release-bot` commands require an insider event filter and a verified collaborator permission of `admin`, `maintain`, or `write` before privileged drafting or applying.
+
+Drafting uses a fixed model process with only the selected model-provider key and no filesystem, shell, or network tools exposed through the model interface. The App token is limited to the steps that write comments, PR body, or release branch. Apply validates bot-authored, strict metadata and freshness, prepares the changelog/body state, and advances the release branch through a non-force Git Data API update. Since that App update does not emit the usual PR event, the workflow explicitly dispatches `release_notes_check.yml` from `main` so the applied head receives its required validation. Failures are surfaced on the PR, while reaction updates are best effort.
+
+## Operating and testing changes
+
+When changing label taxonomy, update `pr-labeler-config.json` and the shared helper rather than adding divergent workflow-local rules. Changes to a privileged `pull_request_target` workflow require a threat-model review: identify the event-controlled data, ensure executable automation comes from a trusted base checkout, keep credentials out of untrusted-code execution, and narrow any mutation token to the mutation it performs.
+
+Useful focused tests include:
 
 ```bash
-python3 .github/scripts/checks/check_lockfiles_pre_commit.py
-```
-
-The helper discovers package directories from library/partner `Makefile`s and example `pyproject.toml` files. With no path arguments it checks all packages; with paths it checks only owning package directories. For every selected package it runs `uv lock --check --directory <package> --python <version>`, using Python 3.14 for ACP, Code, Evals, and Talon and 3.12 otherwise. The failure output identifies the stale `uv.lock` and gives the exact non-check `uv lock` command to run and commit. Its `stale_lock_dirs` helper additionally models transitive local `[tool.uv.sources]` consumers for callers that need to determine which lockfiles become stale after manifest changes.
-
-## Reusable eval execution
-
-`_eval.yml` is a single-model reusable evaluation worker. Its upstream caller is responsible for validating the model specification and making `artifact_key` unique. The worker accepts model/provider identity, category and tier include/exclude filters, optional failure analysis, and provider-specific options; it exposes optional provider secrets but grants only `contents: read` itself.
-
-The job runs in the `evals` environment for up to six hours, uses frozen `uv` resolution in `libs/evals`, and scopes its cache with the artifact key so parallel model jobs do not collide. It builds pytest options from comma-separated categories and tiers, validates the OpenRouter fallback boolean and supported `quickjs` REPL option, injects only the selected provider's API key, and runs `make evals MODEL="$MODEL"`. A non-cancelled run must produce `evals_report.json`; it writes a summary and uploads the report. Optional LLM failure analysis is `continue-on-error` and uploads its JSON only when produced, so analysis cannot disguise a failed evaluation.
-
-## Curated-notes release-bot path
-
-A special optimization applies only to a trusted same-repository release-bot PR on the expected `release-please--branches--main--components--` branch pattern. CI does not cancel an earlier run for that PR, because the new head may need its parent result. The `changes` job checks the curated-apply detector and release configuration out of the trusted base ref, then determines whether the new commit is a changelog-only curated-notes apply. It queries the parent commit for exactly one latest `✅ CI Success` check.
-
-```mermaid
-flowchart TD
-    Candidate["Trusted release-bot candidate"] --> Detect["Trusted-base curated apply detector"]
-    Detect --> Eligible{"Changelog-only apply"}
-    Eligible -->|"No"| Normal["Run selected package jobs"]
-    Eligible -->|"Yes"| Parent["Read parent CI Success"]
-    Parent --> Conclusive{"success or failure"}
-    Conclusive -->|"No"| Normal
-    Conclusive -->|"success"| Pass["Skip package jobs and pass gate"]
-    Conclusive -->|"failure"| Fail["Skip package jobs and fail gate"]
-```
-
-*The optimization inherits a conclusive parent result; it never treats skipped package jobs as tests that passed.*
-
-Only conclusive `success` or `failure` activates the fast path. Missing, malformed, cancelled, or unavailable parent data falls back to ordinary package jobs. A successful parent permits the head gate; a failed parent makes it fail, while lockfile validation still must pass. For an inherited failure, a non-gating `continue-on-error` diagnostic reports sanitized same-repository parent job information and retry guidance. It cannot add write permissions or change the gate. Fix or rerun parent CI first, then **re-run all jobs** on the curated head so detection reads the new parent state; rerunning only failed head jobs reuses the earlier detection output.
-
-## PR labeler: trusted writer and lifecycle
-
-`PR Labeler` handles `opened`, `synchronize`, `reopened`, and `edited` as `pull_request_target`. This is a privileged boundary: it checks out the base branch—not PR-head code—before loading the JavaScript helper and configuration. PR title, body, paths, and event values are treated as data. The job runs in the `labeling` environment with `pull-requests: write` and `issues: write`.
-
-```mermaid
-sequenceDiagram
-    participant Event as PR target event
-    participant Flow as PR Labeler
-    participant Base as Base checkout
-    participant API as GitHub API
-    participant App as GitHub App
-    Event->>Flow: opened, synchronize, reopened, or edited
-    Flow->>Base: checkout trusted base branch
-    Flow->>Base: load helper and configuration
-    Flow->>API: reconcile title, size, path, and topic labels
-    alt opened
-        Flow->>App: create membership token
-        Flow->>API: classify membership and contributor tier
-    end
-    Flow->>API: apply managed label changes
-```
-
-*The privileged workflow executes trusted base code only; untrusted PR content remains API payload data.*
-
-On opening, it obtains a GitHub App token for private organization membership. Bots and active members are internal, 404 means external, and other membership failures fail rather than guessing. The App token applies external and contributor-tier labels so downstream `labeled` workflows can run; default `GITHUB_TOKEN` events do not trigger them. The labeler preserves opening-time provenance work by giving `opened` runs a separate non-cancelled concurrency group; update events cancel superseded runs for the same PR.
-
-Before classification, it canonicalizes configured non-release Conventional Commit scope aliases through the API. The event title does not change after that API call, so the corrected title is passed by step output. Release titles are not rewritten. The configuration owns thresholds, exclusions, type/scope mappings, descriptions, colors, and file/branch/topic rules. The helper rejects incomplete configuration and ensures labels exist before a batch add; concurrent label creation (`422`) is harmless.
-
-For non-`edited` events it paginates PR files, computes one size label excluding `uv.lock` and `docs/`, replaces stale size labels, and adds configured package/integration and path-derived topic labels. Branch and package labels are additive. Title parsing derives managed type, breaking, release, scope, and integration labels; recognized titles remove only stale managed title labels, while unrecognized titles preserve prior classification. Missing-label removals tolerate `404`.
-
-A human removal of a path-derived topic has special authority. A user `unlabeled` event suppresses automatic reapplication until a later synchronize event provides an ahead-only, bounded, topic-relevant diff and a conservative classifier approves it. Bot removals do not suppress; comparison/classifier failures, oversized diffs, and insufficient context preserve removal. Other label categories continue independently. The default classifier uses Groq's OpenAI-compatible endpoint with `openai/gpt-oss-20b`, temperature zero, JSON output, and a 15-second abort; `TOPIC_CLASSIFIER_PROVIDER=semif` chooses the alternative provider. Its output is restricted to allowed labels and capped at three.
-
-For manual reconciliation, dispatch `pr_labeler_backfill.yml` with a positive `max_items`. It reuses the helper, processes PRs independently, and fails after the loop if any item failed. Keep automatic PR label mutations in this workflow rather than adding competing writers.
-
-## Focused verification and safe changes
-
-Change classification policy in `.github/scripts/labeling/pr-labeler-config.json`, not by hardcoding it into a workflow. Maintain label descriptions and prefix colors for labels that the helper may create. Preserve the base-branch checkout, live-label fail-closed behavior, and conservative topic-removal rule.
-
-Useful focused checks are:
-
-```bash
-python .github/scripts/tests/labeling/test_pr_labeler.py
-python -m pytest .github/scripts/tests/checks/test_check_lockfiles_pre_commit.py
-python -m pytest .github/scripts/tests/checks/test_ci_gate.py
+node --test .github/scripts/tests/labeling/pr-labeler.test.js
+node --test .github/scripts/tests/labeling/sync-topic-labels.test.js
+node --test .github/scripts/tests/release/release-notes.test.js
 python -m pytest .github/scripts/tests/workflows/test_ci_workflow.py
-python -m pytest .github/scripts/tests/workflows/test_release_python_matrix.py
-python -m pytest .github/scripts/tests/workflows/test_workflow_secret_scoping.py
-python -m pytest .github/scripts/tests/workflows/test_inherited_ci_diagnostics.py
+python -m pytest .github/scripts/tests/checks/test_check_project_readmes.py
+node --test .github/scripts/tests/checks/readme-gate.test.js
 ```
 
-The labeler contract suite covers configuration/taxonomy drift, alias canonicalization, title reconciliation, label creation, and topic removal/reapplication. `test_ci_workflow.py` executes the ripgrep shell branches with stubbed commands: strict and soft-step selection, exact live-label resolution, timeout statuses, usable-binary probes, artifact/reporting wiring, release dispatch behavior, and the no-checkout write-comment boundary. `test_release_python_matrix.py` protects CI and release interpreter policy against `requires-python` drift and invalid or empty matrices. `test_workflow_secret_scoping.py` keeps App credentials, package-specific integration secrets, OpenWiki write credentials, and the topic-classifier environment scoped to their intended workflows or steps. Lockfile tests cover path selection, package interpreter choice, and actionable failures; gate tests cover the narrow Talon waiver; inherited-CI tests verify parent-result propagation, fallback behavior, and safe diagnostic rendering.
+The CI validator tests cover missing, skipped, failed, cancelled, and invalid aggregate results; labeler tests protect aliases and config/workflow integration; topic tests protect non-destructive manifest sync; release-note tests cover release identity, strict metadata, stale drafts, and apply behavior. Run the relevant workflow tests whenever YAML guards, permissions, event triggers, or trusted checkout boundaries change.

@@ -1,131 +1,129 @@
 ---
 type: operations reference
 title: dcode Costs, Traces, and Session Operations
-description: Operate dcode's durable thread checkpoints and estimated cost accounting while keeping transient UI telemetry distinct. Covers JavaScript subagent receipts, offload cleanup, trace redaction, and session lifecycle callbacks.
-tags: [dcode, sessions, cost-tracking, tracing, sqlite, offload]
+description: How dcode calculates and persists best-effort model-cost estimates, exposes priced versus unpriced completeness, and presents checkpoint-owned session totals in the TUI. Covers pricing catalog operations, nested subagent receipts, and safe settlement and verification practices.
+tags: [dcode, sessions, cost-tracking, pricing, checkpoints, tui]
 verified:
   - by: openwiki/0.4.2
-    at: 2026-10-24T08:05:08.866Z
+    at: 2026-11-26T08:03:59.911Z
 sources:
   - id: openwiki-source-d4716b8ae162796c2c7ad991
     resource: repo://libs/code/deepagents_code/_js_cost.py
-  - id: openwiki-source-dc8749c06f6da0ecc0666f26
-    resource: repo://libs/code/deepagents_code/_session_stats.py
-  - id: openwiki-source-1b65375bb7d7df74863a3f36
-    resource: repo://libs/code/deepagents_code/_trace_redaction.py
-  - id: openwiki-source-fdf5afeb1dd1d11652374e88
-    resource: repo://libs/code/deepagents_code/app.py
-  - id: openwiki-source-7f6b98925b5f1ba065df3a04
-    resource: repo://libs/code/deepagents_code/config.py
+  - id: openwiki-source-05106e66a949150d557266a2
+    resource: repo://libs/code/deepagents_code/agent.py
+  - id: openwiki-source-dfd5dd5080a9bbf53783f543
+    resource: repo://libs/code/deepagents_code/bundled_prices.json
   - id: openwiki-source-f2ac9d5fb6c7c6a21f241281
     resource: repo://libs/code/deepagents_code/cost_tracking.py
-  - id: openwiki-source-ea1089f0d7536fbc96c64866
-    resource: repo://libs/code/deepagents_code/offload_api.py
-  - id: openwiki-source-0f8622164498a685abc913d5
-    resource: repo://libs/code/deepagents_code/sessions.py
-  - id: openwiki-source-91c9283d1547adfffd627c43
-    resource: repo://libs/code/deepagents_code/thread_ownership.py
-  - id: openwiki-source-29a60a7d68da0bf4ec625403
-    resource: repo://libs/code/deepagents_code/tui/textual_adapter.py
+  - id: openwiki-source-5f08fb59ac37d796df875608
+    resource: repo://libs/code/deepagents_code/tui/modals/_cost_breakdown.py
+  - id: openwiki-source-2c41bc0b19795204a48854ee
+    resource: repo://libs/code/deepagents_code/tui/widgets/status.py
+  - id: openwiki-source-a44dd48d815d149c53537ce9
+    resource: repo://libs/code/tests/unit_tests/test_cost_breakdown.py
+  - id: openwiki-source-84638d6cd0c222d6264dbef8
+    resource: repo://libs/code/tests/unit_tests/test_js_cost_sync.py
   - id: openwiki-source-8574be7f7f29e3e1dd328837
     resource: repo://libs/code/tests/unit_tests/test_js_cost_tracking.py
-  - id: openwiki-source-cd2a5280cf3ca3ab491d7a8e
-    resource: repo://libs/code/tests/unit_tests/test_sessions.py
-  - id: openwiki-source-6d493572634f1b686d52ef11
-    resource: repo://libs/code/tests/unit_tests/test_trace_redaction.py
-generated: { by: "openwiki/0.4.2", at: "2026-10-24T08:05:08.866Z" }
+generated: { by: "openwiki/0.4.2", at: "2026-11-26T08:03:59.911Z" }
 ---
 
 # dcode Costs, Traces, and Session Operations
 
-## Durable state versus live display
+## Scope and ownership
 
-A dcode thread is durable LangGraph checkpoint state in the sessions SQLite database. Its graph-owned cost is an **estimated** cumulative dollar total, not a provider invoice, budget, reservation, or spend limit. Reconcile provider billing separately.
+Cost is **best-effort telemetry**, not provider billing, a reservation, or a budget-enforcement mechanism. A thread's durable main-graph estimate is private checkpoint state: `_session_cost_usd` is additive and `_session_cost_breakdown` is merged with a versioned reducer. `CostTrackingMiddleware` is the writer; the TUI reads an absolute total and must not re-price model requests or maintain an independent lifetime ledger.
 
-The durable graph channels are private: `_session_cost_usd` is additive and `_session_cost_breakdown` merges structured version-one detail. `CostTrackingMiddleware` drains completed records after model work and at agent completion, so late work such as rubric processing is normally included without making a turn fail when accounting itself fails. Nested agents accumulate locally and hand their completed totals to the owning parent through `_session_cost_transfers`; this allows independent parallel transfers without exposing the channels as public graph input.
+This boundary is deliberately broad. The process-wide `_SessionCostRecorder` collects completed model calls for the agent, subagents, and direct model work such as offload, summarization, and Auto-mode classification. The middleware drains and prices those records on the checkpoint path. It also has a fallback for the latest main-agent message when callbacks did not produce a joinable record, preferring an undercount to double-charging an unidentified response.
+
+A main middleware instance drains after each model step and once more after the agent so late work can join the turn's checkpoint. Exceptions in that accounting hook are logged rather than failing the user's turn; a destructive drain is restored where possible so a later drain can retry it. A run without a thread ID has no durable owner and does not drain recorded work.
+
+The middleware's default `TracePolicy` omits hook inputs. Cost state is also private graph state rather than public graph input/output, limiting accidental exposure through ordinary graph payloads.
+
+### Settlement flow
 
 ```mermaid
-flowchart TD
-    Model["Completed model request"] --> Recorder["Cost recorder"]
-    Recorder --> Middleware["CostTrackingMiddleware"]
-    Middleware --> Durable["Private checkpoint cost channels"]
-    Nested["Nested agent or JS subagent"] --> Transfer["Cost transfer or receipt"]
-    Transfer --> Durable
-    Durable --> Event["Absolute session cost event"]
-    Event --> UI["Transient UI cost display"]
+sequenceDiagram
+    participant Model as Model request
+    participant Recorder as Session cost recorder
+    participant Ledger as Cost middleware
+    participant Store as Checkpoint store
+    participant Client as TUI client
+    Model->>Recorder: completed usage record
+    Recorder->>Ledger: drain records for thread
+    Ledger->>Ledger: price or record unpriced detail
+    Ledger->>Store: additive total and breakdown
+    Ledger->>Client: absolute session_cost event
+    Client->>Client: replace displayed durable total
 ```
 
-*Durable checkpoint accounting is the source of truth for a thread; the UI consumes absolute totals and does not own the ledger.*
+*Completed usage is priced on the graph checkpoint path; the stream event is a display notification carrying the resulting absolute estimate.*
 
-`SessionStats` is deliberately separate process-local telemetry. It revises an earlier streaming contribution when cumulative usage, a completed response, or a better model identity arrives, preventing one model call from becoming multiple display requests. Its totals and provisional nested `model_usage` events are useful live feedback, but are not a replacement for durable checkpoint cost.
+## Pricing, catalog data, and completeness
 
-Pricing is best effort. Unsupported models and malformed usage produce no estimate rather than interrupting model work; the breakdown preserves request counts, token categories, priced-request counts, and completeness flags so an unpriceable request is visible as partial rather than silently treated as zero cost.
+`estimate_cost()` is the public total-only entry point; internal structured estimation also decomposes input, output, cache-creation, cache-read, and reasoning tokens and costs when the usage and provider data permit it. It is the sole location that loads `genai-prices`, and the import is lazy to keep pricing data off the CLI startup path.
 
-## JavaScript subagent cost transport
+The primary catalog is tried first. On a rate miss, dcode can use an override catalog: a user `~/.deepagents/prices.json` takes precedence over the maintainer-curated `bundled_prices.json`. The bundled file currently supplies Baseten aliases for `glm-4-7`, `inkling`, and `inkling-small`, with per-million-token input, cache-read, and output rates. An upstream rate wins over either fallback, so an override naturally becomes unused when the upstream catalog gains that model.
 
-When the interpreter is enabled, the agent installs `CostAwareCodeInterpreterMiddleware` in place of the stock code-interpreter middleware. The synchronous wrapper is intentionally transparent. Its asynchronous wrapper replaces only `task` tools with proxies, gives each dispatched task an isolated checkpoint namespace, and gives the whole JavaScript evaluation an accounting owner derived from scope and a hashed tool-call identity. The hash avoids placing prompt text in checkpoint names.
+After the first successful pricing import, a daemon updater may refresh price data hourly. Set `DEEPAGENTS_CODE_PRICES_AUTO_UPDATE=0` or `[update].prices_auto_update = false` to disable it; `DEEPAGENTS_CODE_OFFLINE` also suppresses the network update. These controls affect estimate availability, not model execution.
 
-A proxied child inherits the accounting owner and executes with synchronous durability. Each local node calls `record_cost_receipt()` before returning its graph update. That function writes a receipt checkpoint carrying the local dollar delta and optional breakdown; it passes the thread ownership token to an owned saver when one is present. A receipt namespace is written once, so replay does not overwrite or duplicate it. At the outer evaluation boundary, the middleware reads the latest receipt per namespace, validates finite non-negative dollars, merges detail, and attaches a `_session_cost_transfers` update addressed to the parent scope.
+Unsupported models, invalid or overlapping usage details, and ordinary pricing failures produce no estimate rather than interrupting a model turn. The breakdown remains important in this case: it records total `request_count`, `priced_request_count`, token completeness, cost completeness, and—when the usage can be separated—`unpriced_*_tokens`. Thus a zero or small total must never be interpreted as a complete bill.
+
+### Reading a breakdown
+
+A version-one breakdown is additive. Input and output include their cache and reasoning subsets. A category may have tokens but lack a separately attributable cost, and old or malformed history makes `historical_complete` false. Missing pre-split unpriced-token fields are handled conservatively: the aggregate may be retained, but priced rows are labelled as including unpriced usage rather than claiming a separation that was never persisted.
+
+The modal renders only a version-one, historically complete mapping. It shows priced input/output/cache/reasoning rows, optional unpriced input/output rows when separable, a partial total when not all requests have price data, and explanatory notes. Values below four decimal dollars render as `<0.0001` rather than scientific notation. If no usable historical detail exists, opening the view reports that no details are available instead of inventing a table.
+
+## Session event and TUI presentation
+
+The durable graph writer emits `session_cost` version 2 with the full checkpoint-derived total, optional absolute breakdown, thread ID, and `pricing_ok` health flag. Because it is an absolute value rather than a delta, the display converges after a missed event; because it is thread-tagged, a client can discard a delayed event after switching threads. `pricing_ok` distinguishes a broken pricing installation in the process that did pricing from an unsupported model.
+
+The status bar presents the cumulative estimate next to context tokens. Its cost span is clickable and adds a warning marker when the thread is partial; the marker is also shown for a sub-cent or zero priced total that omits unpriceable usage. Clicking opens a single live-updating, copyable modal; `c` copies it and `Esc` closes it. The TUI can temporarily add provisional streamed nested-request estimates for responsiveness, but the next server-owned total supersedes them and does not mutate the checkpoint ledger.
+
+Some work cannot rely on a later main-graph checkpoint. Side questions and thread naming use isolated recorders and persist their subtotals in the sessions database because they may finish after the graph stops. The client combines independently settled presentation values, while the main graph still remains the authority for its durable checkpoint total.
+
+## Nested graphs and JavaScript subagents
+
+A nested `CostTrackingMiddleware(nested=True)` initializes a local total and breakdown, checkpoints its completed local calls, and then stages a scope-addressed `_session_cost_transfers` entry. The owning parent claims only entries addressed to its checkpoint scope, merges their details, and removes them. This keeps child-private channels isolated while retaining completed child work across an interrupt.
+
+`create_cli_agent()` uses `CostAwareCodeInterpreterMiddleware` for local `js_eval` when `enable_interpreter=True`; it rejects that enabled interpreter with a remote sandbox. The wrapper leaves synchronous tool calls untouched. In asynchronous evaluation it wraps only the structured `task` tool, derives or inherits an accounting owner, and assigns each dispatch a hashed, occurrence-qualified child checkpoint namespace. This keeps parallel identical tasks distinct without putting prompt text in checkpoint namespace names.
 
 ```mermaid
 sequenceDiagram
     participant Parent as Parent graph
-    participant JS as JS middleware
+    participant JS as JS cost middleware
     participant Child as Task subagent
     participant Saver as Checkpoint saver
-    Parent->>JS: invoke js_eval
-    JS->>Child: task in isolated namespace
-    Child->>Saver: persist local cost receipt
-    Child-->>JS: task result
-    JS->>Saver: read owned latest receipts
-    JS-->>Parent: cost transfer update
-    Parent->>Parent: merge durable thread total
+    Parent->>JS: async js_eval
+    JS->>Child: task with isolated namespace
+    Child->>Saver: persist first local receipt
+    Child-->>JS: result or retryable error value
+    JS->>Saver: read latest receipt per namespace
+    JS-->>Parent: scoped cost transfer
+    Parent->>Parent: merge cost channels
 ```
 
-*Receipts survive interruption, cancellation, and a fresh-process resume before their completed total is transferred to the parent.*
+*The child receipt is durable before the outer evaluation transfers the aggregated estimate to its parent.*
 
-The bridge waits for tracked dispatches when evaluation exits and propagates cancellation and LangGraph control-flow exceptions. Ordinary child failures become bounded retryable error values, so a JavaScript program can handle a failed sibling without discarding already durable receipts. Receipt totals also preserve zero-dollar priced or unpriceable usage detail; missing or invalid receipt detail marks historical completeness false rather than inventing attribution.
+`record_cost_receipt()` is a no-op without both an accounting owner and checkpoint saver. Otherwise it writes the local node delta and optional breakdown before its graph update returns, preserving the thread ownership token. Receipt writes are first-write-wins; aggregation accepts the latest checkpoint for each receipt namespace, validates amounts as finite and non-negative, and treats invalid or legacy dollar-only detail as historically incomplete. Only the outer evaluation transfers aggregate receipts, preventing nested evaluation boundaries from double counting.
 
-## Threads, ownership, and deletion
+Cancellation and control-flow exceptions retain their meaning. The wrapper cancels and gathers active dispatch tasks when evaluation unwinds, while ordinary child failures become bounded retryable error values so siblings can settle. The receipt design preserves completed subagent cost through interruption, cancellation, ordinary failure, and SQLite-backed fresh-process resume.
 
-Thread checkpoint writes are fenced by an operating-system-backed per-thread lease and token. The owned SQLite saver validates the reservation and token under its serialized writer guard, so a released lease or new owner rejects an old writer at the persistence boundary.
+## Server-owned operations: prepare, write, settle
 
-Thread discovery reads compact metadata rather than checkpoint blobs. `list_threads()` creates a covering index before grouping checkpoints, loads durable names separately, and delays message count and initial-prompt deserialization until requested. In-memory derived-field caches are keyed by the latest checkpoint identity; the app prewarms those fields in a background worker at startup and refreshes them after a completed turn. This is an optimization only: cached selector rows and formatted timestamps are transient display state, whereas checkpoints, `dcode_thread_names`, and saved message-count rows are local durable data.
+Model work outside the agent loop uses `prepare_operation_cost(state, thread_id)`. It destructively drains records and returns a `PreparedOperationCost` containing the additive checkpoint `update`. Persist that update atomically with the operation state, then call `commit()`.
 
-Names are validated as trimmed printable single-line values of 1–50 characters. Renaming is transactional: it writes `dcode_thread_names` and mirrors the value into the latest checkpoint metadata for compatibility. Reads prefer the durable name table and fall back to checkpoint metadata.
+If the state write definitely did **not** land, call `rollback()` to restore the records. Never roll back after a landed write: the next drain would charge the same records again. Conversely, an abandoned prepared object loses its claimed spend permanently—even at a zero dollar delta—because the records were already removed; the implementation warns when such an unsettled object is collected.
 
-Deletion first acquires the thread reservation; it refuses a live thread owned elsewhere. While guarded, it deletes checkpoint and write rows plus dcode-owned name, message-count, prompt, and side-question-cost data, then attempts offloaded-history removal. Archive cleanup is best effort and does not change the Boolean result, which reports only whether checkpoint rows were deleted. Operators should therefore treat a successful delete as durable SQLite removal, and inspect logs if archive cleanup matters.
+## Safe changes and focused verification
 
-## Server-side offload settlement
+- Do not turn estimate failures into model failures or use this ledger as billing/enforcement. Preserve the unpriced request counts and completeness semantics when extending a provider or usage category.
+- Keep receipt persistence before a child graph update returns, retain owner-scoped transfer claiming, and aggregate the latest receipt per namespace. Moving any of those boundaries can reintroduce interruption loss, replay, or parallel-dispatch double counting.
+- Preserve the checkpoint-before-`commit()` protocol for server operations and test both write-failure rollback and landed-write behavior.
+- Keep emitted totals absolute and thread tagged. A stream event or status-bar value is not authorization to write a thread total.
+- Run `tests/unit_tests/test_cost_tracking.py` for estimator behavior, pricing fallback/catalog handling, recorder drains, completeness, transfer ownership, operation settlement, and non-fatal failures.
+- Run `tests/unit_tests/test_cost_breakdown.py` after changing breakdown fields or formatting. It verifies priced/unpriced separation, partial category costs, legacy compatibility, fully priced totals, sub-display precision, and suppression of invalid history.
+- Run `tests/unit_tests/test_js_cost_tracking.py` for receipt identity, interruption, cancellation, persistence, resume, and parallel dispatch; run `tests/unit_tests/test_js_cost_sync.py` after synchronous wrapper changes to verify pass-through behavior across interpreter modes, tools, and invoke/stream execution.
 
-`/offload` is a server-owned checkpoint mutation, not a client-authorized state write. It serializes operations by thread, requires a registered thread in an idle or error status, and verifies quiescence and the checkpoint identity before committing. The writable state channels are derived from `OffloadStateUpdate`, which prevents the operation from updating conversation messages.
-
-The request boundary validates its narrow payload and context. It strips client-supplied endpoint, proxy, transport, and header model parameters, then replaces model selection with the model specification and parameters checkpointed by a successful agent turn. Thus a local client cannot redirect a credentialed summarization request or select a new provider for existing thread history.
-
-Offload preparation destructively claims model-cost records. Its state update and prepared cost must settle together: after a confirmed write, it commits; after a failed write that readback proves unchanged, it rolls back. If readback shows advancement or cannot read the thread, it keeps the records claimed to avoid double charging, reports an indeterminate outcome, and may understate the thread total. Cancellation is handled through the same classification path. Deferred archive append/link happens after the summary reservation, so an archive problem is not reported as an uncommitted compaction.
-
-At server shutdown, the Starlette lifespan cancels and joins runtime prebuild work, shuts down extensions, then attempts to flush existing LangSmith tracers. The flush runs in a daemon thread because the LangSmith wait has no timeout; dcode polls for at most two seconds, logs timeout or failure, and continues shutdown. This improves delivery of already-buffered traces but does not guarantee traces emitted while the runtime is cancelling.
-
-## Trace redaction
-
-When tracing is enabled and has an upload target, dcode can configure LangSmith with `create_cached_secret_anonymizer()`. It uses LangSmith's default secret rules and the default traversal depth, so output matches the stock secret anonymizer. The cache is a lock-protected per-string LRU shared safely by tracer and event-loop threads; it caches both changed and unchanged results because growing trace histories repeatedly contain the same strings.
-
-The cache is bounded to 50,000 entries and 16 MiB of key plus changed-value characters. Old entries are evicted, and oversized strings are redacted every time rather than retained. Caching is therefore a performance optimization, not a relaxation of redaction: cache hits return the same masked value that rules produced.
-
-Redaction setup is fail closed once tracing could upload. If redaction is disabled, dcode warns that traces may be unredacted. If configuration or client installation fails, it disables tracing through the SDK and falls back to clearing tracing environment controls rather than leave an active unredacted uploader. Reauthentication reinstalls the redacting client so rotated credentials cannot retain a stale client.
-
-## UI and hook lifecycle
-
-The Textual adapter contains callbacks, not accounting ownership. The app wires durable `_on_session_cost` updates to `_set_session_cost`, provisional request estimates to `_add_provisional_cost`, usage updates to display refresh, and stream completion to the thread-turn completion handler. During streaming, only a validated main-graph absolute cost event is passed to the durable-total callback; callback failures are logged and do not break the stream. Nested `model_usage` events instead feed provisional `SessionStats` handling.
-
-Session lifecycle hooks are separate from a checkpoint's persistence lifecycle. The adapter invokes `on_session_start(COMPACT)` after automatic compaction, and the app awaits `on_session_end(CLEAR)` before dropping the old transcript and switching to a newly reserved thread. A hook may stop the relevant lifecycle operation; UI resets, spinners, cached thread rows, and cost widgets remain transient client state and must never be mistaken for a durable thread transition.
-
-## Focused verification
-
-- Run `tests/unit_tests/test_cost_tracking.py` for middleware draining, breakdown completeness, and prepared-operation settlement.
-- Run `tests/unit_tests/test_js_cost_tracking.py` after changing interpreter dispatch, receipt namespaces, cancellation, replay, nested transfers, or SQLite resume behavior; run `test_js_cost_sync.py` for synchronous wrapper behavior.
-- Run `tests/unit_tests/test_trace_redaction.py` after changing redaction rules, cache bounds, or concurrency behavior; it checks equivalence with LangSmith's stock anonymizer under repeated growing payloads and eviction.
-- Run `tests/unit_tests/test_sessions.py`, `test_thread_ownership.py`, and `test_app_thread_ownership.py` after changing names, listing caches, deletion, or checkpoint fencing.
-- Run `tests/unit_tests/test_offload_api.py` when changing server offload validation, trusted model context, write classification, archive behavior, cancellation, or shutdown trace flush.
-
-Related material: [Code agent architecture](../architecture/code-agent.md), [Context management](../concepts/context-management.md), [State persistence](../concepts/state-persistence.md), and [Security operations](security.md).
+Related material: [Profiles and models](../concepts/profiles-models.md), [Subagents and skills](../concepts/subagents-skills.md), [Run a dcode session](../workflows/run-dcode-session.md), and the [Testing guide](../testing/testing-guide.md).
