@@ -250,7 +250,7 @@ Available async agent types:
 {available_agents}
 
 ## Usage notes:
-1. This tool launches a background task and returns immediately with a task ID. Report the task ID to the user and stop — do NOT immediately check status.
+1. This tool returns immediately with a new task ID - do NOT memorize or write this task ID to a file, you can use `list_async_tasks` anytime to retrieve it.
 2. You'll usually be told when a task finishes, fails or needs input, so don't check just to see if it's done; use `check_async_task` when the user asks or a notification says to.
 3. Use `update_async_task` to send new instructions to a running task.
 4. Multiple async subagents can run concurrently — launch several and let them run in the background.
