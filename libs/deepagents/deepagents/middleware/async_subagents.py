@@ -56,6 +56,7 @@ from pydantic import BaseModel, Field
 
 from deepagents.middleware._blob_offload import _BLOB_PAYLOADS_KEY, _ahydrate_tool_messages, _hydrate_tool_messages
 from deepagents.middleware._utils import append_to_system_message
+from deepagents.middleware.async_wait import _build_wait_tool
 from deepagents.middleware.filesystem import NUM_CHARS_PER_TOKEN
 from deepagents.middleware.subagents import _fork_messages, _refusal_in, _refusal_notice
 from deepagents.middleware.summarization import SUMMARIZATION_EVENT_KEY
@@ -1539,7 +1540,7 @@ def _build_async_subagent_tools(
         agents: List of async subagent specifications.
 
     Returns:
-        List of `StructuredTools` for launch, check, update, cancel, and list operations.
+        List of `StructuredTools` for launch, check, wait, update, cancel, and list operations.
     """
     agent_map: dict[str, AsyncSubAgent] = {a["name"]: a for a in agents}
     clients = _ClientCache(agent_map)
@@ -1552,6 +1553,7 @@ def _build_async_subagent_tools(
         _build_update_tool(agent_map, clients),
         _build_cancel_tool(clients),
         _build_list_tasks_tool(clients),
+        _build_wait_tool(clients),
     ]
 
 

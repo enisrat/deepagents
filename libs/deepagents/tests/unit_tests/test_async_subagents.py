@@ -110,7 +110,7 @@ class TestAsyncSubAgentMiddleware:
         with pytest.raises(ValueError, match="At least one async subagent"):
             AsyncSubAgentMiddleware(async_subagents=[])
 
-    def test_init_creates_five_tools(self) -> None:
+    def test_init_creates_six_tools(self) -> None:
         mw = AsyncSubAgentMiddleware(async_subagents=[_make_spec()])
         tool_names = {t.name for t in mw.tools}
         assert tool_names == {
@@ -119,6 +119,7 @@ class TestAsyncSubAgentMiddleware:
             "update_async_task",
             "cancel_async_task",
             "list_async_tasks",
+            "wait_async_task",
         }
 
     def test_system_prompt_includes_agent_descriptions(self) -> None:
@@ -218,7 +219,7 @@ class TestTasksReducer:
 
 
 class TestBuildAsyncSubagentTools:
-    def test_returns_five_tools(self) -> None:
+    def test_returns_six_tools(self) -> None:
         tools = _build_async_subagent_tools([_make_spec()])
         names = [t.name for t in tools]
         assert names == [
@@ -227,6 +228,7 @@ class TestBuildAsyncSubagentTools:
             "update_async_task",
             "cancel_async_task",
             "list_async_tasks",
+            "wait_async_task",
         ]
 
     def test_launch_description_includes_agent_info(self) -> None:
@@ -814,6 +816,92 @@ class TestCheckTool:
         tasks = result.update["async_tasks"]
         assert tasks["thread_abc"]["status"] == "error"
         assert tasks["thread_abc"]["last_updated_at"] != "2024-01-15T10:30:00Z"
+
+
+class TestWaitTool:
+    """The blocking `wait_async_task` tool: a check that polls until the task's outcome."""
+
+    def _wait(self, mock_client: MagicMock, runtime: ToolRuntime, timeout_secs: int = 1800) -> Command:
+        wait = _get_tool(_build_async_subagent_tools([_make_spec()]), "wait_async_task")
+        with patch("deepagents.middleware.async_subagents.get_sync_client", return_value=mock_client):
+            result = wait.func(task_id="thread_abc", timeout_secs=timeout_secs, runtime=runtime)
+        assert isinstance(result, Command)
+        return result
+
+    def test_wait_returns_error_for_unknown_task(self) -> None:
+        wait = _get_tool(_build_async_subagent_tools([_make_spec()]), "wait_async_task")
+        result = wait.func(task_id="thread_missing", runtime=_make_runtime("tc_wait"))
+        assert result == "No tracked task found for task_id: 'thread_missing'"
+
+    def test_wait_polls_until_the_task_completes(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("deepagents.middleware.async_wait._POLL_SECONDS", 0.01)
+        client = MagicMock()
+        client.runs.get.side_effect = [
+            {"run_id": "run_xyz", "status": "running"},
+            {"run_id": "run_xyz", "status": "running"},
+            {"run_id": "run_xyz", "status": "success"},
+        ]
+        client.threads.search.return_value = [{"status": "idle", "extracted": {"last_message": {"role": "assistant", "content": "All done."}}}]
+
+        update = self._wait(client, _make_runtime_with_task()).update
+
+        assert client.runs.get.call_count == 3
+        parsed = json.loads(update["messages"][0].content)
+        assert parsed["status"] == "success"
+        assert parsed["result"] == "All done."
+        assert update["async_tasks"]["thread_abc"]["status"] == "success"
+
+    def test_wait_returns_current_status_when_timeout_expires(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("deepagents.middleware.async_wait._POLL_SECONDS", 0.05)
+        client = MagicMock()
+        client.runs.get.return_value = {"run_id": "run_xyz", "status": "running"}
+
+        update = self._wait(client, _make_runtime_with_task(), timeout_secs=1).update
+
+        parsed = json.loads(update["messages"][0].content)
+        assert parsed["status"] == "running"
+        assert client.runs.get.call_count > 1
+
+    def test_wait_returns_immediately_when_task_waits_for_input(self) -> None:
+        client = MagicMock()
+        client.runs.get.return_value = {"run_id": "run_xyz", "status": "success"}
+        client.threads.search.return_value = []  # no extract support: fall back to threads.get
+        client.threads.get.return_value = {
+            "status": "interrupted",
+            "values": {},
+            "interrupts": {"": [{"id": "int_1", "value": "Approve?"}]},
+        }
+
+        update = self._wait(client, _make_runtime_with_task()).update
+
+        assert client.runs.get.call_count == 1
+        parsed = json.loads(update["messages"][0].content)
+        assert parsed["status"] == "waiting"
+        assert parsed["interrupts"] == [{"id": "int_1", "value": "Approve?"}]
+
+    async def test_async_wait_polls_until_the_task_completes(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("deepagents.middleware.async_wait._POLL_SECONDS", 0.01)
+        statuses = ["running", "success"]
+
+        async def _runs_get(**_kwargs: Any) -> dict[str, Any]:
+            return {"run_id": "run_xyz", "status": statuses.pop(0)}
+
+        async def _threads_search(**_kwargs: Any) -> list[dict[str, Any]]:
+            return [{"status": "idle", "extracted": {"last_message": {"role": "assistant", "content": "Done!"}}}]
+
+        client = MagicMock()
+        client.runs.get = _runs_get
+        client.threads.search = _threads_search
+
+        wait = _get_tool(_build_async_subagent_tools([_make_spec()]), "wait_async_task")
+        with patch("deepagents.middleware.async_subagents.get_client", return_value=client):
+            result = await wait.coroutine(task_id="thread_abc", runtime=_make_runtime_with_task())
+
+        assert isinstance(result, Command)
+        parsed = json.loads(result.update["messages"][0].content)
+        assert parsed["status"] == "success"
+        assert parsed["result"] == "Done!"
+        assert result.update["async_tasks"]["thread_abc"]["status"] == "success"
 
 
 class TestUpdateTool:
